@@ -30,6 +30,16 @@ def main(argv=None):
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", a.repo):
         sys.exit(f"--repo must be owner/name, got {a.repo!r}")
     version = a.tag[1:] if a.tag.startswith("v") else a.tag
+    # AltStore checks the installed app against the source: take version and build from the .ipa itself
+    try:
+        import zipfile, plistlib
+        with zipfile.ZipFile(a.ipa) as z:
+            info = next(n for n in z.namelist() if n.count("/") == 2 and n.endswith(".app/Info.plist"))
+            pl = plistlib.loads(z.read(info))
+        version = pl.get("CFBundleShortVersionString", version)
+        a.build = pl.get("CFBundleVersion", a.build)
+    except Exception as e:
+        print(f"version from the .ipa: {e}; using the tag")
     ipa = pathlib.Path(a.ipa)
     text = (HERE / "source.template.json").read_text()
     text = text.replace("@REPO@", a.repo).replace("@BRANCH@", a.branch)

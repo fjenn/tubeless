@@ -119,12 +119,23 @@ fi
 
 step "dmg"
 rm -f "$DMG"
-stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
-cp -R "$APP" "$stage/"
-ln -s /Applications "$stage/Applications"
 name=$(basename "$APP" .app)
-hdiutil create -volname "$name" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+# the installer window (packaging/macos/dmg: its own background, icon places and disk icon) through dmgbuild,
+# in a throwaway venv; without Python/pip a plain DMG (the app and an Applications link) as before
+look="$(cd "$(dirname "$0")" && pwd)/dmg"
+venv=$(mktemp -d)
+trap 'rm -rf "$venv"' EXIT
+if python3 -m venv "$venv" 2>/dev/null && "$venv/bin/pip" -q install "dmgbuild==2.0.*" >/dev/null 2>&1 \
+   && "$venv/bin/dmgbuild" -s "$look/settings.py" -D app="$APP" -D dir="$look" "$name" "$DMG" >/dev/null; then
+  echo "dmg: styled installer window"
+else
+  echo "dmg: dmgbuild not available, plain window"
+  stage=$(mktemp -d)
+  cp -R "$APP" "$stage/"
+  ln -s /Applications "$stage/Applications"
+  hdiutil create -volname "$name" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+  rm -rf "$stage"
+fi
 [ -n "${SIGN_IDENTITY:-}" ] && codesign --force --timestamp -s "$SIGN_IDENTITY" "$DMG"
 
 if [ -n "${SIGN_IDENTITY:-}" ] && [ ${#auth[@]} -gt 0 ]; then

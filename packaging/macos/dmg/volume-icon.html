@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- The installer disk's own icon (1024×1024), unlike the app's: an orange disk with a down arrow into a tray and
+     the TL mark, so the mounted "Tubeless" disk and the DMG file read as "the installer", not the app. -->
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; width: 1024px; height: 1024px; background: transparent; overflow: hidden; }
+  .disk { position: absolute; left: 100px; top: 100px; width: 824px; height: 824px; border-radius: 190px;
+    background: linear-gradient(160deg, #ffb24d 0%, #f7931e 48%, #e57a00 100%);
+    box-shadow: 0 30px 60px rgba(120,60,0,.35), inset 0 6px 0 rgba(255,255,255,.35), inset 0 -10px 0 rgba(0,0,0,.10); }
+  svg { position: absolute; left: 100px; top: 100px; }
+  .mark { position: absolute; left: 0; right: 0; top: 690px; text-align: center;
+    font: 800 112px/1 -apple-system, "Helvetica Neue", sans-serif; letter-spacing: -2px; color: #141414; }
+  .mark span { background: #141414; color: #f7931e; border-radius: 18px; padding: 0 18px 6px; margin-left: 6px; }
+</style></head><body>
+  <div class="disk"></div>
+  <svg width="824" height="824" viewBox="0 0 824 824" fill="none">
+    <path d="M412 130 V 380" stroke="#141414" stroke-width="60" stroke-linecap="round"/>
+    <path d="M300 290 L412 402 L524 290" stroke="#141414" stroke-width="60" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M230 410 V 470 Q 230 506 266 506 H 558 Q 594 506 594 470 V 410" stroke="#141414" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div class="mark">T<span>L</span></div>
+</body></html>
