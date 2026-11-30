@@ -184,6 +184,25 @@ val signinHelper = tasks.register("signinHelper") {
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(signinHelper) }
 
+// the app updates itself by comparing VERSION (SettingsScreen.kt) with GitHub's releases: it must be app.version,
+// or every copy would download and install the same version again (1.0.2 and 1.0.3 shipped saying 1.0.1)
+val versionCheck = tasks.register("versionCheck") {
+    val src = rootProject.file("common/src/app/tubeless/ui/SettingsScreen.kt")
+    val want = appVersion
+    inputs.file(src)
+    doLast {
+        val v = Regex("""const val VERSION = "([^"]+)"""").find(src.readText())?.groupValues?.get(1)
+        if (v != want) throw GradleException("VERSION in common/src/app/tubeless/ui/SettingsScreen.kt is $v but app.version is $want: make them the same")
+    }
+}
+tasks.named("compileKotlin") { dependsOn(versionCheck) }
+
+// the updater's offline checks (SHA256SUMS, file pick, version order, the feed override): ./gradlew :desktop:updateCheck
+tasks.register<JavaExec>("updateCheck") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("app.tubeless.desktop.UpdateCheckKt")
+}
+
 // runs every engine call against YouTube: ./gradlew :desktop:engineCheck
 tasks.register<JavaExec>("engineCheck") {
     classpath = sourceSets["main"].runtimeClasspath

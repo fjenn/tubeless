@@ -64,7 +64,20 @@ object Remote {
     }
 
     /** [notes]: its "What's new" lines (see [whatsNew]) */
-    data class Release(val version: String, val page: String, val download: String?, val notes: List<String> = emptyList())
+    data class Release(
+        val version: String, val page: String, val download: String?, val notes: List<String> = emptyList(),
+        /** every file of the release (the desktop updater picks its own and checks it against SHA256SUMS) */
+        val assets: List<Asset> = emptyList(),
+    )
+
+    /** a release file; [digest]: GitHub's own "sha256:..." for it, when it gives one */
+    data class Asset(val name: String, val url: String, val size: Long, val digest: String?)
+
+    /**
+     * Tests (desktop TUBELESS_UPDATE_FEED): the releases list (GitHub's JSON) from somewhere else, a local
+     * folder or another address, so the updater can be tried without publishing anything
+     */
+    var feed: (suspend () -> String?)? = null
 
     /** one version's "What's new" lines */
     data class Notes(val version: String, val lines: List<String>)
@@ -128,8 +141,8 @@ object Remote {
 
     /** the same, with [pick] choosing the file by its name */
     suspend fun newerReleaseWhere(tag: String, current: String, pick: ((String) -> Boolean)?): Release? {
-        val url = RELEASES_URL ?: return null
-        val text = runCatching { Net.get(url, ghHeaders()) }.getOrNull() ?: return null
+        val text = feed?.let { f -> runCatching { f() }.getOrNull() ?: return null }
+            ?: runCatching { Net.get(RELEASES_URL ?: return null, ghHeaders()) }.getOrNull() ?: return null
         val best = runCatching { parse(text).arr }.getOrNull().orEmpty()
             .filter { it.at("draft").bool.not() && it.at("tag_name").str?.startsWith(tag) == true }
             .maxByOrNull { version(it.at("tag_name").str!!.removePrefix(tag)) }
@@ -137,7 +150,11 @@ object Remote {
         val v = best.at("tag_name").str!!.removePrefix(tag)
         if (version(v) <= version(current)) return null
         val file = pick?.let { p -> best.at("assets").arr.firstOrNull { it.at("name").str?.let(p) == true }?.at("browser_download_url").str }
-        return Release(v, best.at("html_url").str ?: "${Brand.PAGE}/releases", file, whatsNew(best.at("body").str ?: ""))
+        val assets = best.at("assets").arr.mapNotNull { a ->
+            Asset(a.at("name").str ?: return@mapNotNull null, a.at("browser_download_url").str ?: return@mapNotNull null,
+                a.at("size").long ?: 0L, a.at("digest").str)
+        }
+        return Release(v, best.at("html_url").str ?: "${Brand.PAGE}/releases", file, whatsNew(best.at("body").str ?: ""), assets)
     }
 
     /** "0.3.10" → comparable, so 0.3.10 sorts after 0.3.9 */

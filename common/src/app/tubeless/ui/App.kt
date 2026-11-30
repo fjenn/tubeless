@@ -232,6 +232,9 @@ fun App(app: AppState) {
                             }
                             // Google's sign-in page inside the window (desktop), over everything while it is open
                             InAppSignIn(app)
+                            // desktop: a newer version is downloaded and goes in when the app quits; this small
+                            // hint only offers to do it now (never a dialog, nothing has to be clicked)
+                            UpdateHint(app, Modifier.align(Alignment.BottomStart))
                         }
                     }
                     LaunchedEffect(Unit) {
@@ -735,6 +738,36 @@ private fun TopBar(app: AppState, onMenu: (() -> Unit)? = null, page: Screen = a
     }
 }
 
+/** "Update ready · Restart": a small pill in a corner while a downloaded update waits for the app to quit. */
+@Composable
+private fun UpdateHint(app: AppState, modifier: Modifier) {
+    val v = app.updateReady ?: return
+    val up = app.platform.updater ?: return
+    var hidden by remember(v) { mutableStateOf(false) }
+    if (hidden || app.fullscreen) return
+    Surface(
+        modifier.padding(16.dp),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tr("Update ready") + " · " + tr("Restart"),
+                Modifier.clickable { up.restart() }.padding(start = 14.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Text(
+                "✕",
+                Modifier.clickable { hidden = true }.padding(start = 4.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /** A newer version is out: get it now, later, or never for this one. */
 @Composable
 private fun UpdateDialog(app: AppState, r: app.tubeless.engine.Remote.Release) {
@@ -747,6 +780,12 @@ private fun UpdateDialog(app: AppState, r: app.tubeless.engine.Remote.Release) {
         text = {
             Column {
                 Text(tr("You have {v}.").replace("{v}", VERSION) + " " + tr(r.download?.let { "Download it and install it over this one; your library stays." } ?: "Pick the file for your system on the release page."))
+                // Linux .deb: the line that installs it (or the apt source that keeps it up to date)
+                app.platform.updater?.note(r)?.let { cmd ->
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(cmd, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), modifier = Modifier.padding(top = 10.dp))
+                    }
+                }
                 if (r.notes.isNotEmpty()) {
                     Text(tr("What's new"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                     // focusable: a TV remote can reach the notes and scroll them

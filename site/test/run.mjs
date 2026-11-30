@@ -514,6 +514,8 @@ const S = {
       let pl = 0, pm = 0, ql = 0, qm = 0, rms = 0;
       for (let k = 0; k < 30; k++) { await new Promise((r) => setTimeout(r, 100)); const a = one(n.pre), b = one(n.out); pl += a[0]; pm += a[1]; ql += b[0]; qm += b[1]; rms += b[2]; }
       return JSON.stringify({ lift: 10 * Math.log10(qm / ql) - 10 * Math.log10(pm / pl), rms: rms / 30 }) })()`;
+    // the graph is built the first time an effect is on (a page that never asks keeps the plain <video>): on, then off
+    await drv.eval(`(tubeless.player.fx(false, true), 1)`); await sleep(1500);
     await drv.eval(`(tubeless.player.fx(false, false), 1)`); await sleep(800);
     const off = JSON.parse((await drv.eval(measure)) || "null");
     await drv.eval(`(tubeless.player.fx(false, true), 1)`); await sleep(800);

@@ -159,6 +159,9 @@ class WebPlayer : VideoPlayer {
         scope.launch { runCatching { Net.get(YouTube.captionUrl(c, translateTo)) }.onSuccess { jsCaptions(it) }.onFailure { jsLog("captions: $it") } }
     }
 
+    /** Settings → caption size, background and position, on the browser's caption drawing (::cue, each cue's line) */
+    override fun setCaptionStyle(size: Int, bg: Int, pos: Int) = jsCaptionStyle(size, bg, pos)
+
     override val hasVolume get() = true
     override fun setVolume(v: Float) { jsVolume(v.toDouble()); s.update { it.copy(volume = v) } }
     override fun setMuted(on: Boolean) { jsMuted(on); s.update { it.copy(muted = on) } }
@@ -212,6 +215,7 @@ private fun jsLoop(on: Boolean): Unit = js("tubeless.player.loop(on)")
 private fun jsVolume(x: Double): Unit = js("tubeless.player.volume(x)")
 private fun jsMuted(on: Boolean): Unit = js("tubeless.player.muted(on)")
 private fun jsCaptions(vtt: String?): Unit = js("{ tubeless.player.setCaptions(vtt) }")
+private fun jsCaptionStyle(size: Int, bg: Int, pos: Int): Unit = js("{ if (tubeless.player.captionStyle) tubeless.player.captionStyle(size, bg, pos) }")
 private fun jsFrame(w: Int, h: Int): ArrayBuffer? = js("tubeless.player.frame(w, h)")
 private fun jsPlace(x: Double, y: Double, w: Double, h: Double): Unit = js("tubeless.player.place(x, y, w, h)")
 private fun jsSession(title: String, artist: String, art: String, f: (String) -> Unit): Unit = js("tubeless.player.session(title, artist, art, f)")

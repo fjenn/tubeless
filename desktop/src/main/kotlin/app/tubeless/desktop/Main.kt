@@ -56,7 +56,7 @@ class DesktopPlatform : Platform {
     override val name = "desktop"
     // Windows: %APPDATA%; macOS: ~/Library/Application Support (and Caches); Linux: XDG config and cache folders
     override val dataDir: Path = File(System.getenv("APPDATA") ?: if (isMac) "$home/Library/Application Support" else linuxConfig, "Tubeless").toOkioPath()
-    override val cacheDir: Path = File(System.getenv("LOCALAPPDATA") ?: if (isMac) "$home/Library/Caches" else linuxCache, "Tubeless").toOkioPath()
+    override val cacheDir: Path = desktopCacheDir().toOkioPath()
     override val touch = false
     /** Roboto (YouTube's typeface), one variable font file for every weight (resources: common/fonts); scripts it lacks (Korean, Japanese...) fall back to the system's fonts, as in a browser */
     override val font: androidx.compose.ui.text.font.FontFamily? by lazy {
@@ -88,6 +88,8 @@ class DesktopPlatform : Platform {
     }
 
     override fun installUpdate(url: String, progress: (Float) -> Unit, done: (Boolean) -> Unit) = WinUpdate.install(url, progress, done)
+    // updates itself (AutoUpdate.kt) once Tubeless has its own releases
+    override val updater: app.tubeless.ui.Updater? = AutoUpdate.takeIf { app.tubeless.Brand.REPO != null }
 
     override fun openExternal(url: String) {
         runCatching { Desktop.getDesktop().browse(URI(url)) }
@@ -202,7 +204,16 @@ fun main() {
     }
 }
 
+/** the app's cache folder: %LOCALAPPDATA%, ~/Library/Caches or the XDG cache folder, then Tubeless */
+fun desktopCacheDir() = File(System.getenv("LOCALAPPDATA") ?: if (isMac) "$home/Library/Caches" else linuxCache, "Tubeless")
+
 private fun startApp() {
+    // an update downloaded earlier and still waiting (the app ended without a normal quit): it goes in now,
+    // before any window, and the new version opens (AutoUpdate.kt)
+    if (app.tubeless.Brand.REPO != null) {
+        if (runCatching { AutoUpdate.init(desktopCacheDir()) }.onFailure { AutoUpdate.log("init: $it") }.getOrDefault(false)) Runtime.getRuntime().halt(0)
+        AutoUpdate.installFeed()
+    }
     // macOS: the title bar's light or dark look is fixed when the window system starts, so it is
     // chosen here from the saved theme (dark and black: dark; light: light; otherwise the system's)
     if (isMac) {
@@ -323,6 +334,8 @@ private fun startApp() {
         }
         // the QA driver's `quit`: the same way out as closing the window (smoke tests)
         app.tubeless.ui.Parity.quit = closeApp
+        // "Restart" in the update hint: the same way out, then the new version opens
+        AutoUpdate.quit = closeApp
         Window(
             onCloseRequest = closeApp,
             state = ws,

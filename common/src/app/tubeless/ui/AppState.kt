@@ -112,6 +112,10 @@ class AppState(val platform: Platform, val store: Store) {
     /** a newer version to offer, found by [checkForUpdates] */
     var update by mutableStateOf<Remote.Release?>(null)
 
+    /** desktop: a newer version downloaded and checked; it goes in when the app quits (the small optional "Restart" hint) */
+    var updateReady by mutableStateOf(platform.updater?.ready)
+    private var staging = false
+
     /** each time the app opens (at most every 10 minutes) unless [now]; [quiet]: say nothing when there is nothing new */
     fun checkForUpdates(now: Boolean = false, quiet: Boolean = true) {
         val set = store.settings.value
@@ -123,21 +127,30 @@ class AppState(val platform: Platform, val store: Store) {
             // iPhone/iPad: TestFlight and the App Store bring updates; the GitHub releases are the Mac/Linux/Windows/Android
             // files (it told TestFlight users "1.0.2 is out, pick the file for your system")
             if (platform.name == "ios") { if (!quiet) toast(tr("Tubeless is up to date")); return@launch }
-            val os = Sys.osName()
-            // Linux: the release page, to pick deb/rpm/tar.gz
-            // macOS: the universal DMG (Apple silicon + Intel, since 1.0.1)
-            val desktopFile = when { os.startsWith("Windows") -> ".msi"; os.startsWith("Mac") -> "-mac-universal.dmg"; else -> null }
+            // the desktop (desktop/AutoUpdate.kt): the Mac universal DMG, the Windows MSI, the AppImage or .deb for this CPU
+            val up = platform.updater
             // one release per version (v*) carries every platform's file
             // Android: the APK signed with the same key as this one, or the system refuses it
             // ("App not installed"): Tubeless-release-*.apk for the release key, Tubeless-*.apk otherwise
             val pick: ((String) -> Boolean)? = when {
-                platform.name != "android" -> desktopFile?.let { f -> { n: String -> n.endsWith(f) } }
+                up != null -> up::pick
+                platform.name != "android" -> null
                 platform.releaseKey -> { n: String -> n.startsWith("Tubeless-release-") && n.endsWith(".apk") }
                 else -> { n: String -> n.endsWith(".apk") && !n.startsWith("Tubeless-release-") }
             }
-            val r = Remote.newerReleaseWhere("v", VERSION, pick)
-            if (r != null && (now || r.version != store.settings.value.skipVersion)) update = r
-            else if (!quiet) toast(tr("Tubeless is up to date"))
+            val r = Remote.newerReleaseWhere("v", up?.version ?: VERSION, pick)
+            if (r == null || up?.managed == true) { if (!quiet) toast(tr("Tubeless is up to date")); return@launch }
+            // updates itself: downloaded and checked in the background, in at the next quit; no dialog, nothing to click
+            if (up != null && up.auto && store.settings.value.autoUpdate && r.download != null) {
+                if (updateReady == r.version) { if (!quiet) toast(tr("The update goes in when Tubeless quits")); return@launch }
+                if (staging) return@launch
+                staging = true
+                if (!quiet) toast(tr("Downloading the update…"))
+                val ok = try { up.stage(r) } finally { staging = false }
+                if (ok) { updateReady = r.version; return@launch }
+            }
+            // can't update itself here (or it failed): offer it
+            if (now || r.version != store.settings.value.skipVersion) update = r
         }
     }
 

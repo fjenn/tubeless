@@ -156,6 +156,8 @@ data class Settings(
     val serverToken: String = "",
     /** once a day: a newer app version, and the stream client list (engine/Remote.kt) */
     val checkUpdates: Boolean = true,
+    /** desktop: a newer version downloads in the background and goes in when the app quits (no dialog) */
+    val autoUpdate: Boolean = true,
     /** text size: 1 normal, up to 1.5 */
     val textScale: Float = 1f,
     /** search results as a grid of cards on wide screens (a list by default) */

@@ -98,7 +98,8 @@ val UNDER_PARTS = listOf(
     "next" to "Next", "description" to "Description",
 )
 
-const val VERSION = "1.0.1"
+/** the version the app says it is (update check, What's new): must equal app.version in gradle.properties (release.yml checks) */
+const val VERSION = "1.0.4"
 
 /** Settings' categories, as cards on its first page: key, icon, title, what is inside */
 private class Cat(val key: String, val icon: Symbol, val title: String, val sub: String)
@@ -715,6 +716,9 @@ private fun SettingsRows(
         // update checks only once Tubeless has its own releases (Brand.REPO, stream S9)
         if (Remote.releasesOn && app.platform.name != "ios") r.row("about", tr("Check for updates") + " update") {
             Toggle(tr("Check for updates"), tr("Each time the app opens, on GitHub: a newer version, and fixes for when YouTube changes something. Nothing about you is sent."), s.checkUpdates) { b -> set { it.copy(checkUpdates = b) } }
+        }
+        if (Remote.releasesOn && app.platform.updater?.auto == true && s.checkUpdates) r.row("about", tr("Update automatically") + " update") {
+            Toggle(tr("Update automatically"), tr("A newer version downloads in the background and goes in when you quit Tubeless. Off: you are asked first."), s.autoUpdate) { b -> set { it.copy(autoUpdate = b) } }
         }
         if (Remote.releasesOn && app.platform.name != "ios") r.row("about", tr("Check now") + " update") { SItem(tr("Check now"), tr("See if a newer version is out")) { app.checkForUpdates(now = true, quiet = false) } }
         app.platform.engineVersion()?.let { first ->

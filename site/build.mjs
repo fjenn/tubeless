@@ -44,6 +44,8 @@ writeFileSync(join(out, "tubeless.mjs"), readFileSync(join(wasmDir, "tubeless.mj
 execFileSync("unzip", ["-q", "-o", skikoJar(), "skiko.mjs", "skiko.wasm", "-d", out]);
 cpSync(join(root, "common/fonts/RobotoVariable.ttf"), join(out, "RobotoVariable.ttf"));
 cpSync(join(root, "common/fonts/PretendardVariable.ttf"), join(out, "PretendardVariable.ttf"));
+// emoji (Noto Color Emoji, COLRv1: the color format Skia draws), loaded at start by tubeless.js / instant.js
+cpSync(join(root, "common/fonts/NotoColorEmoji-COLRv1.ttf"), join(out, "NotoEmoji.ttf"));
 // Tubeless on youtube.com (the bookmark, youtube.html): yt.js loads the extension's own host code and the same app there
 const SITE_URL = process.env.SITE_URL || "https://opena.tech/tubeless/web/";
 cpSync(join(here, "yt.js"), join(out, "yt.js"));

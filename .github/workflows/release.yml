@@ -63,6 +63,12 @@ jobs:
           if [ -n "$TAG" ] && [ "$TAG" != "v$version" ]; then
             echo "::error::tag $TAG does not match app.version=$version in gradle.properties (expected v$version)"; exit 1
           fi
+          # the app's own VERSION (update check, What's new): 1.0.2 and 1.0.3 shipped saying 1.0.1, so every
+          # user was told "1.0.3 is out, you have 1.0.1" on the version they had
+          code=$(sed -n 's/^const val VERSION = "\(.*\)"/\1/p' common/src/app/tubeless/ui/SettingsScreen.kt)
+          if [ "$code" != "$version" ]; then
+            echo "::error::VERSION in common/src/app/tubeless/ui/SettingsScreen.kt is '$code', app.version is $version"; exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Tubeless $version, tag '${TAG:-<dry run>}'"
@@ -264,6 +270,9 @@ jobs:
           mkdir -p desktop/resources/linux
           cp tools/signin-helper/target/release/signin-helper desktop/resources/linux/
       - name: Build .deb, .rpm and the app
+        env:
+          # set (repo variable) once the apt repository is online: the .deb then adds it (fix-deb.sh, apt-repo.yml)
+          APT_REPO_URL: ${{ vars.APT_REPO_URL }}
         run: |
           sudo apt-get install -y rpm
           ./gradlew --no-daemon :desktop:packageReleaseDeb :desktop:packageReleaseRpm :desktop:createReleaseDistributable

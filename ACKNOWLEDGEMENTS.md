@@ -30,7 +30,7 @@ that uses them (`common/sabr/LICENSES.txt`, `extension/vendor/LICENSES.txt`,
 | [YouTube.js](https://github.com/LuanRT/YouTube.js), [googlevideo](https://github.com/LuanRT/googlevideo), [BgUtils](https://github.com/LuanRT/BgUtils) by LuanRT | SABR streaming, attestation, protocol reference | MIT |
 | [rustypipe-botguard](https://codeberg.org/ThetaDev/rustypipe-botguard) by ThetaDev | attestation under JSDOM | MIT |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) and its [EJS solver](https://github.com/yt-dlp/ejs) | stream signature solving | Unlicense |
-| [Roboto](https://github.com/googlefonts/roboto-flex), [Pretendard](https://github.com/orioncactus/pretendard) | fonts | SIL OFL 1.1 |
+| [Roboto](https://github.com/googlefonts/roboto-flex), [Pretendard](https://github.com/orioncactus/pretendard), [Noto Color Emoji](https://github.com/googlefonts/noto-emoji) (COLRv1, browser editions) | fonts | SIL OFL 1.1 |
 
 ## Services
 

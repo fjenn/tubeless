@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 const kind = process.env.KIND || "production";
-const wasmDir = kind === "production"
+// WASM_DIR=<dir>: another wasm build (as site/build.mjs), e.g. a checkout's own when this one has none
+const wasmDir = process.env.WASM_DIR ? resolve(process.env.WASM_DIR) : kind === "production"
   ? join(root, "web/build/compileSync/wasmJs/main/productionExecutable/optimized")
   : join(root, "web/build/compileSync/wasmJs/main/developmentExecutable/kotlin");
 const version = readFileSync(join(root, "gradle.properties"), "utf8").match(/app\.version=([\d.]+)/)[1];
@@ -67,6 +68,8 @@ for (const browser of ["chrome", "firefox"]) {
   execFileSync("unzip", ["-q", "-o", skikoJar(), "skiko.mjs", "skiko.wasm", "-d", out]);
   cpSync(join(root, "common/fonts/RobotoVariable.ttf"), join(out, "RobotoVariable.ttf"));
   cpSync(join(root, "common/fonts/PretendardVariable.ttf"), join(out, "PretendardVariable.ttf"));
+  // emoji (Noto Color Emoji, COLRv1: the color format Skia draws), loaded at start by tubeless.js / instant.js
+  cpSync(join(root, "common/fonts/NotoColorEmoji-COLRv1.ttf"), join(out, "NotoEmoji.ttf"));
   cpSync(join(root, "common/sabr/sabr-page.js"), join(out, "sabr-page.js"));
   // yt-dlp's solver, lib then core, as one text for __thSabr.setSolver (as BrowserSabr does)
   writeFileSync(join(out, "yt-solver.txt"), ["yt.solver.lib.min.js", "yt.solver.core.min.js"].map((f) => readFileSync(join(root, "common/ejs", f), "utf8")).join("\n;var meriyah=lib.meriyah,astring=lib.astring;\n"));

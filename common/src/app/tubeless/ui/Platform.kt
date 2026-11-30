@@ -57,6 +57,8 @@ interface Platform {
      * can't, and the release page is opened instead.
      */
     fun installUpdate(url: String, progress: (Float) -> Unit, done: (Boolean) -> Unit): Boolean = false
+    /** desktop: the app updates itself (desktop/AutoUpdate.kt); null elsewhere */
+    val updater: Updater? get() = null
     /** Android: signed with the release key (Tubeless-release-*.apk, IzzyOnDroid) rather than the debug key of Tubeless-*.apk */
     val releaseKey: Boolean get() = false
     /** iPad: the YouTube engine (engine.js) is updated on its own; its version, null elsewhere */
@@ -266,3 +268,26 @@ interface VideoPlayer {
 }
 
 val LocalPlatform = staticCompositionLocalOf<Platform> { error("no platform") }
+
+/**
+ * An app that updates itself, like Chrome: the new version is downloaded and checked in the background
+ * and goes in when the app quits (or at the next start, before the window shows). Nothing to click.
+ */
+interface Updater {
+    /** the version to compare with GitHub's (TUBELESS_UPDATE_VERSION in tests) */
+    val version: String
+    /** this copy can replace itself (a Mac app in a folder it can write, the per-user Windows MSI, an AppImage) */
+    val auto: Boolean
+    /** the system's package manager keeps it up to date (a .deb with the Tubeless apt source): nothing to offer */
+    val managed: Boolean get() = false
+    /** release file [name] is the one for this system */
+    fun pick(name: String): Boolean
+    /** downloads [r]'s file, checks it and gets it ready to go in; false when it can't (the dialog offers it then) */
+    suspend fun stage(r: app.tubeless.engine.Remote.Release): Boolean
+    /** a version downloaded and waiting from before, put in at the next quit; null when none */
+    val ready: String?
+    /** quits now and opens the new version */
+    fun restart()
+    /** for the update dialog: how to update by hand (Linux .deb: a command line); null: none */
+    fun note(r: app.tubeless.engine.Remote.Release): String? = null
+}

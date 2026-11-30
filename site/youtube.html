@@ -156,9 +156,11 @@
   <h2>Good to know</h2>
   <p class="note">Tubeless runs in your own browser and uses the YouTube account you're signed in with there, like
     youtube.com itself. Nothing goes through us: only YouTube and the services the app already uses (SponsorBlock, Return YouTube Dislike).
-    The bookmark always loads the newest Tubeless. To get a newer extension, download it again here and replace the folder.
+    The bookmark always loads the newest Tubeless.<span id="extnewer"> To get a newer extension, download it again here, put the new
+    Tubeless folder in place of the old one (same place in Documents) and click the reload arrow on Tubeless in
+    <span class="extpagename">chrome://extensions</span>. Your settings and library stay.</span>
     To use it signed out, turn off Settings &rarr; Account &rarr; "Use my youtube.com sign-in". The source is public.</p>
-  <p class="note">The Tubeless apps for Mac, Windows, Linux, iPhone and Android are coming to this site soon.</p>
+  <p class="note">Tubeless is also an app for Mac, Windows, Linux, iPhone and Android: <a href="https://opena.tech/tubeless">opena.tech/tubeless</a>.</p>
 </main>
 <dialog id="zoom"><img alt=""></dialog>
 <script>
@@ -205,6 +207,7 @@
     lead = $("ext");
     $("extname").textContent = "Download Tubeless";
     $("extpage").textContent = page;
+    for (const el of document.querySelectorAll(".extpagename")) el.textContent = page;
     $("devwhere").textContent = name === "Edge" ? "(the switch on the left side)" : "(the switch in the top right corner)";
     if (EXT.chrome) $("extget").href = EXT.chrome;
     else { $("extget").href = EXT.releases; $("extget").removeAttribute("download"); $("extwhat").textContent = "On the page that opens, click the file ending in -chrome.zip."; }
@@ -213,6 +216,8 @@
     $("fxget").href = EXT.firefox;
   }
   $("desktop").hidden = true; $("addr").hidden = true;
+  // the extension's update note only where the extension is offered
+  $("extnewer").hidden = !(!mobile && chromium);
   if (lead) {
     lead.hidden = false;
     $("title").textContent = "Add Tubeless to " + (lead.id === "fx" ? "Firefox" : name);

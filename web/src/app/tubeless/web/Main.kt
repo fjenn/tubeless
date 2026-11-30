@@ -38,6 +38,8 @@ fun main() {
         val platform = WebPlatform(font)
         val state = AppState(platform, Store(platform.dataDir))
         val instant = platform.instant
+        // the website's keyboard shortcuts, as the desktop window's (space, J/K/L, arrows, F, C, T...)
+        WebKeys.install(state)
         if (instant) {
             // Instant mode (site/: the website without the extension): anonymous, no SABR frame, pings without cookies
             WebSettings.registerInstant()

@@ -135,22 +135,31 @@
     hebr: [/[֐-׿]/, NOTO + "NotoSansHebrew/hinted/ttf/NotoSansHebrew-Regular.ttf"],
     beng: [/[ঀ-৿]/, NOTO + "NotoSansBengali/hinted/ttf/NotoSansBengali-Regular.ttf"],
     taml: [/[஀-௿]/, NOTO + "NotoSansTamil/hinted/ttf/NotoSansTamil-Regular.ttf"],
-    emoji: [/[\u{1f300}-\u{1faff}\u{2600}-\u{27bf}]/u, "https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@v2.047/fonts/NotoColorEmoji.ttf"],
+    emoji: [/[\u{1f300}-\u{1faff}\u{2600}-\u{27bf}]/u, "NotoEmoji.ttf"],
   };
+  // Compose lays a text out once: a font that comes after the text was drawn leaves empty boxes there. So a font
+  // fetched before the app asks is kept and handed over when it does (onNeed), and the emoji font (COLRv1, 4.8 MB,
+  // the color font Skia draws; titles carry emoji on every page) comes with the app (NotoEmoji.ttf, next to this
+  // page or, in youtube.com, at the site: yt.js's <base>) and is read at once, while the app itself loads.
   const fonts = {
     asked: new Set(),
-    onNeed: null,
+    got: new Map(),
+    _on: null,
+    get onNeed() { return fonts._on; },
+    set onNeed(f) { fonts._on = f; if (f) for (const [k, b] of fonts.got) f(k, b); },
     scan(text) {
-      if (!fonts.onNeed || fonts.asked.size === Object.keys(FONTS).length) return;
+      if (!fonts._on || !text || fonts.asked.size === Object.keys(FONTS).length) return;
       for (const [k, [re]] of Object.entries(FONTS)) if (!fonts.asked.has(k) && re.test(text)) fonts.need(k);
     },
     need(k) {
       if (fonts.asked.has(k) || !FONTS[k]) return;
       fonts.asked.add(k);
-      fetch(FONTS[k][1], { credentials: "omit" }).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status)))
-        .then((b) => fonts.onNeed && fonts.onNeed(k, b)).catch((e) => { console.log("[tubeless] font", k, e.message); fonts.asked.delete(k); });
+      return fetch(FONTS[k][1], { credentials: "omit" }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("HTTP " + r.status))))
+        .then((b) => { fonts.got.set(k, b); if (fonts._on) fonts._on(k, b); }).catch((e) => { console.log("[tubeless] font", k, e.message); fonts.asked.delete(k); });
     },
   };
+  // app.js waits for it before starting the app (at most 2.5 s: a slow network starts without it)
+  fonts.early = fonts.need("emoji");
 
   // ------------------------------------------------------------------ player: Shaka on the DASH manifest Dash.kt writes
   const player = (() => {
@@ -218,6 +227,28 @@
         n.gain.gain.setValueAtTime(stable ? 1.9 : 1, t);
       } catch (e) { console.log("[tubeless] fx", e.message); }
     }
+    // Settings → caption size, background and position (the apps' #54: size %, box opacity %, 0 bottom / 1 higher /
+    // 2 top), on the browser's own caption drawing: ::cue for the look, each cue's line for the place; and every cue
+    // centred, as YouTube shows them (auto-captions come pinned to the left edge)
+    const cap = { size: 100, bg: 75, pos: 0, el: null };
+    function capPlace(c) {
+      if (!c || !("line" in c)) return;
+      const line = cap.pos === 2 ? 0 : cap.pos === 1 ? -7 : -3;   // clear of the progress bar, as the desktop's margins
+      if (c.line !== line) { c.snapToLines = true; c.line = line; }
+      if (c.position !== "auto") c.position = "auto";
+      if (c.align !== "center") c.align = "center";
+    }
+    function capApply() {
+      if (!cap.el) { cap.el = document.createElement("style"); document.head.appendChild(cap.el); }
+      const box = cap.bg > 0 ? `background: rgba(8, 8, 8, ${(cap.bg / 100).toFixed(2)});` : "background: transparent; text-shadow: 0 0 2px #000, 0 0 4px #000, 1px 1px 2px #000;";
+      cap.el.textContent = `#tubeless-video::cue { color: #fff; font-size: ${Math.round(cap.size)}%; font-family: Roboto, "YouTube Noto", system-ui, sans-serif; ${box} }`;
+      for (const t of Array.from(v.textTracks)) for (const c of Array.from(t.cues || [])) capPlace(c);
+    }
+    v.textTracks.addEventListener("addtrack", (e) => {
+      const t = e.track;
+      t.addEventListener("cuechange", () => { for (const c of Array.from(t.activeCues || [])) capPlace(c); });
+    });
+    capApply();
     v.addEventListener("play", fxEnsure);
     if (navigator.mediaCapabilities) {
       const ask = (contentType) => navigator.mediaCapabilities.decodingInfo({ type: "media-source", video: { contentType, width: 1920, height: 1080, bitrate: 4e6, framerate: 30 } })
@@ -277,6 +308,7 @@
         if (best) sp.selectVariantTrack(best, true);
       },
       setAudio(lang) { sp.selectAudioLanguage(lang); if (wantHeight) this.setHeight(wantHeight); },
+      captionStyle(size, bg, pos) { Object.assign(cap, { size, bg, pos }); capApply(); },
       async setCaptions(vtt) {
         if (captionUrl) URL.revokeObjectURL(captionUrl);
         captionUrl = null;
