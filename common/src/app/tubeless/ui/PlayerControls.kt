@@ -134,8 +134,24 @@ fun VideoArea(app: AppState, modifier: Modifier = Modifier, fullscreen: Boolean 
         // the desktop's picture-in-picture window has the picture now: a note where it was, as on YouTube
         if (Perks.pipOpen) PipNote(app) else {
             app.player.View(Modifier.fillMaxSize())
+            PictureCover(app, spinner = !controls)
             if (controls) Controls(app, fullscreen, sideGestures)
         }
+    }
+}
+
+/**
+ * Over the player's picture from a video's load until its first frame is drawn: its thumbnail on black, so the frame the
+ * player's surface still holds from the last video never shows (the controls draw the spinner over it, or [spinner]).
+ */
+@Composable
+fun BoxScope.PictureCover(app: AppState, spinner: Boolean = false) {
+    val st by app.player.state.collectAsState()
+    if (!st.awaitingPicture || st.error != null) return
+    val v = app.playback.video?.takeIf { it.id == st.videoId }
+    Box(Modifier.matchParentSize().background(Color.Black)) {
+        if (v != null && !app.store.settings.value.hideThumbs) Img(v.thumbHigh, Modifier.fillMaxSize())
+        if (spinner) CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Color.White, strokeWidth = 3.dp)
     }
 }
 
@@ -1155,6 +1171,8 @@ internal fun Track(
     rounded: Boolean = false,
 ) {
     var hover by remember { mutableStateOf(false) }
+    /** where a mouse rests on the bar (0..1): the preview shows there too, as on YouTube on a computer */
+    var hoverAt by remember { mutableStateOf<Float?>(null) }
     var held by remember { mutableStateOf<Float?>(null) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val marksNow by rememberUpdatedState(marks)
@@ -1171,9 +1189,15 @@ internal fun Track(
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
-                        when (awaitPointerEvent(PointerEventPass.Initial).type) {
-                            PointerEventType.Enter -> hover = true
-                            PointerEventType.Exit -> hover = false
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
+                        val c = e.changes.firstOrNull()
+                        val mouse = c?.type == androidx.compose.ui.input.pointer.PointerType.Mouse
+                        when (e.type) {
+                            PointerEventType.Enter, PointerEventType.Move -> {
+                                hover = true
+                                hoverAt = if (mouse && c != null) (c.position.x / size.width).coerceIn(0f, 1f) else null
+                            }
+                            PointerEventType.Exit -> { hover = false; hoverAt = null }
                         }
                     }
                 }
@@ -1224,7 +1248,7 @@ internal fun Track(
             for (m in marks) if (m in 0.01f..0.99f) Box(Modifier.offset(x = wide * m - 1.dp).width(2.dp).height(thick).background(Color(0xCC000000)))
         }
         val full = constraints.maxWidth
-        val h = held
+        val h = held ?: hoverAt
         if (above != null && h != null) Box(Modifier.layout { m, _ ->
             val p = m.measure(Constraints())
             layout(0, 0) { p.place((full * h - p.width / 2f).toInt().coerceIn(0, maxOf(0, full - p.width)), -p.height - 16.dp.roundToPx()) }

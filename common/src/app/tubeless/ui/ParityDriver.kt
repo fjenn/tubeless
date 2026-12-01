@@ -158,6 +158,13 @@ fun ParityDriver(app: AppState) {
                             val lines: List<String> = when (what) {
                                 "home" -> HomeCache.items.map(::line) + YouTubeAccount.homeChips.map { "chip\t\t\t${it.title}" }
                                 "next" -> YouTube.details(arg.substringAfter(' ')).related.map(::line)
+                                // what the seek bar has for the video playing: "Most replayed" and the storyboard
+                                "player" -> listOf(
+                                    "video\t${app.playback.video?.id}", "client\t${app.playback.stream?.client}",
+                                    "heat\t${app.playback.details?.heat?.points?.size ?: -1}", "heatmapSetting\t${app.store.settings.value.heatmap}",
+                                    "storyboardSpec\t${app.playback.stream?.storyboard != null}",
+                                    "storyboard\t${app.playback.storyboard?.let { b -> b.width.toString() + "x" + b.height + " " + b.frame(60_000, app.player.state.value.durationMs).url } ?: "none"}",
+                                )
                                 "subs" -> YouTubeAccount.subscriptions()?.items.orEmpty().map(::line)
                                 "history" -> YouTubeAccount.history()?.everything.orEmpty().map(::line)
                                 "wl" -> YouTubeAccount.watchLater()?.items.orEmpty().map(::line)

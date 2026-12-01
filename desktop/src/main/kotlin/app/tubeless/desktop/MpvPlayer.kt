@@ -136,6 +136,14 @@ class MpvPlayer : VideoPlayer {
     /** the size the last frame was drawn at */
     @Volatile var drawSize = 0 to 0
     @Volatile private var skippedAtLoad = 0L
+    /**
+     * A new video was loaded and mpv hasn't shown its first frame yet: whatever mpv draws meanwhile is the last
+     * video's frame (its render context keeps it), so nothing is put on screen. [loads] counts loadfile commands,
+     * [started] mpv's START_FILE events, so a PLAYBACK_RESTART of the old file can't end the wait.
+     */
+    @Volatile private var holdPicture = false
+    private val loads = java.util.concurrent.atomic.AtomicInteger(0)
+    private val started = java.util.concurrent.atomic.AtomicInteger(0)
 
     private fun mpv(): Pointer? {
         synchronized(lock) {
@@ -207,7 +215,8 @@ class MpvPlayer : VideoPlayer {
                 if (l.mpv_render_context_render(ctx, p) >= 0) {
                     drawNanos += System.nanoTime() - t0; framesDrawn++; drawSize = w to h
                     t.bitmap.notifyPixelsChanged()
-                    show(Image.makeFromBitmap(t.bitmap))      // a copy: mpv can draw the next one meanwhile
+                    // drawn anyway (mpv waits for its frames to be taken), but not shown while it may be the last video's
+                    if (!holdPicture) show(Image.makeFromBitmap(t.bitmap))      // a copy: mpv can draw the next one meanwhile
                 }
             }
         }
@@ -235,6 +244,7 @@ class MpvPlayer : VideoPlayer {
         front = img
         frames.intValue++
         if (img != null && firstFrameAt == 0L && loadAt > 0) firstFrameAt = System.currentTimeMillis()
+        if (img != null && st.value.awaitingPicture) st.update { it.copy(awaitingPicture = false) }
         if (old != null) {
             unfreed.incrementAndGet()
             SwingUtilities.invokeLater { old.close(); unfreed.decrementAndGet() }
@@ -366,6 +376,11 @@ class MpvPlayer : VideoPlayer {
                     if (reason == LibMpv.END_FILE_REASON_EOF && st.value.videoId != null) st.update { it.copy(ended = true, playing = false) }
                     if (reason == LibMpv.END_FILE_REASON_ERROR) st.update { it.copy(error = "Playback failed", buffering = false) }
                 }
+                LibMpv.EVENT_START_FILE -> started.incrementAndGet()
+                // the new file's first frame is ready: from now on mpv draws this video
+                LibMpv.EVENT_PLAYBACK_RESTART -> if (holdPicture && started.get() >= loads.get()) {
+                    holdPicture = false; redraw = true; wake.release()
+                }
                 LibMpv.EVENT_FILE_LOADED -> {
                     st.update { it.copy(ended = false, error = null) }
                     // mpv downloads the track here, on this thread, never on the UI's
@@ -400,6 +415,10 @@ class MpvPlayer : VideoPlayer {
             val dw = num(l, p, "dwidth")?.toInt() ?: 0
             val dh = num(l, p, "dheight")?.toInt() ?: 0
             if (dw > 0 && dh > 0 && (dw != videoW || dh != videoH)) { videoW = dw; videoH = dh; redraw = true; wake.release() }
+            // a safety net for the hold: well into the new video (time-pos is gone between files), its frames are its own
+            if (holdPicture && pos != null && !idle && pos * 1000 > opts.startMs + 1500 && started.get() >= loads.get()) { holdPicture = false; redraw = true; wake.release() }
+            // it plays on with no picture at all (a stream without one): no thumbnail held over it
+            if (st.value.awaitingPicture && dw == 0 && pos != null && pos * 1000 > opts.startMs + 2000) st.update { it.copy(awaitingPicture = false) }
             val sound = soundProblem(l, p, playing = pos != null && !paused && !idle)
             keepingUp(st.value)
             st.update {
@@ -582,6 +601,7 @@ class MpvPlayer : VideoPlayer {
         set("http-header-fields", ServerVideo.authFor(url)?.let { "Authorization: $it" } ?: "")
         // live: two segments behind the edge (FFmpeg starts three back)
         cmd("set", "demuxer-lavf-o", if (s.live) "live_start_index=-2" else "")
+        loads.incrementAndGet()
         cmd("loadfile", url, "replace")
     }
 
@@ -599,8 +619,14 @@ class MpvPlayer : VideoPlayer {
         loadedTranslate = if (caption != null) translateTo else o.standbyTranslate
         set("sub-visibility", if (caption != null) "yes" else "no")
         val muted = st.value.muted
-        st.value = PlayerState(videoId = s.id, buffering = true, speed = o.speed, captions = caption, captionsTranslated = translateTo, volume = o.volume, muted = muted)
-        clearPicture()
+        // a picture is coming unless only the sound plays (music), as open() decides
+        val picture = if (s.live || s.video.isEmpty()) s.hls != null else !(o.audioOnly && s.audio.isNotEmpty())
+        st.value = PlayerState(videoId = s.id, buffering = true, speed = o.speed, captions = caption, captionsTranslated = translateTo, volume = o.volume, muted = muted,
+            awaitingPicture = picture)
+        // the last video's frame goes now, and mpv's next frames stay off screen until this one's first (a frame being
+        // drawn right now is finished under the lock, then dropped)
+        holdPicture = true
+        synchronized(renderLock) { clearPicture() }
         set("volume", (o.volume * 100).roundToInt().toString())
         open(o.startMs)
     }

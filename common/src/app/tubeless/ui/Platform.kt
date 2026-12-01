@@ -172,6 +172,11 @@ data class PlayerState(
     val nowKbps: Int = 0,
     /** frames dropped since this video started; -1: the player doesn't say */
     val dropped: Int = -1,
+    /**
+     * The video was loaded and its first frame isn't on screen yet: the UI covers the picture with the video's thumbnail
+     * (the player's surface may still hold the last video's frame). Only players that can tell set it.
+     */
+    val awaitingPicture: Boolean = false,
 )
 
 /** the quality menu's line: the height picked, else "Auto (the height playing now)" */

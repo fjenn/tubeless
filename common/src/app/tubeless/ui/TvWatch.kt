@@ -235,6 +235,7 @@ fun TvWatch(app: AppState) {
             },
     ) {
         player.View(Modifier.fillMaxSize())
+        PictureCover(app)
         // the picture itself holds the focus while the controls are away
         Box(
             Modifier.fillMaxSize().focusRequester(rootFocus)

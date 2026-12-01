@@ -221,6 +221,12 @@ class IosPlayer : VideoPlayer {
             av.playImmediatelyAtRate(opts.speed)
         }
         val failed = item.status == AVPlayerItemStatusFailed
+        // AVPlayerLayer keeps the last item's frame until the new one's first is ready for display: hidden till then
+        // (or, should that never be said, once the picture has clearly moved)
+        if (picture.held && item.status == AVPlayerItemStatusReadyToPlay && (picture.ready || (playing && pos * 1000 > startedFrom + 1500))) {
+            picture.hold(false)
+            st.update { it.copy(awaitingPicture = false) }
+        }
         st.update {
             it.copy(
                 playing = playing,
@@ -235,6 +241,7 @@ class IosPlayer : VideoPlayer {
     }
 
     private var startJob: Job? = null
+    private var startedFrom = 0L
 
     /**
      * Until the picture moves, the state is read every frame instead of every 250 ms: the spinner goes and the
@@ -441,8 +448,12 @@ class IosPlayer : VideoPlayer {
         gain()
         audioPicked = false
         startAt = o.startMs
+        startedFrom = o.startMs
+        // another video in the layer: its old frame stays hidden until this one's first is ready (see tick)
+        val other = before?.id != s.id || av !== old
+        if (other) picture.hold(true)
         st.value = PlayerState(videoId = s.id, buffering = true, positionMs = o.startMs, durationMs = s.lengthSec * 1000L,
-            speed = o.speed, captions = o.captions)
+            speed = o.speed, captions = o.captions, awaitingPicture = picture.held)
         audioWanted = o.audioLang
         val item = av.currentItem ?: return
         // the sound is chosen as soon as the list is read, before AVPlayer has played (or, offline, waited for) the first one in it
@@ -643,6 +654,7 @@ class IosPlayer : VideoPlayer {
         stream = null
         startAt = -1
         cues = emptyList()
+        picture.hold(false)
         st.value = PlayerState()
     }
 
@@ -709,6 +721,20 @@ private class PlayerView(player: AVPlayer) : UIView(frame = CGRectMake(0.0, 0.0,
         picture.player = p
         CATransaction.commit()
     }
+
+    /** the layer is hidden while a new item's first frame isn't ready: it would show the last item's */
+    var held = false
+        private set
+    fun hold(on: Boolean) {
+        if (held == on) return
+        held = on
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.hidden = on
+        CATransaction.commit()
+    }
+    /** the current item's first frame is ready in the layer */
+    val ready: Boolean get() = picture.readyForDisplay
     val pip: AVPictureInPictureController? =
         if (AVPictureInPictureController.isPictureInPictureSupported()) AVPictureInPictureController(playerLayer = picture) else null
 

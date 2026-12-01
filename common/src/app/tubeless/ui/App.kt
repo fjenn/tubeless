@@ -837,7 +837,7 @@ private fun FloatingPlayer(app: AppState, move: (Offset, IntSize) -> Unit) {
                 if (song != null && !app.playback.withVideo) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     SongCover(song, Modifier.fillMaxHeight(), round = 0)
                 }
-                else if (st.videoId == v.id) app.player.View(Modifier.fillMaxSize())
+                else if (st.videoId == v.id) { app.player.View(Modifier.fillMaxSize()); PictureCover(app) }
                 else if (!app.store.settings.value.hideThumbs) Img(v.thumb, Modifier.fillMaxSize())
                 if (st.durationMs > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x55FFFFFF))) {
                     Box(Modifier.fillMaxWidth((st.positionMs.toFloat() / st.durationMs).coerceIn(0f, 1f)).height(3.dp).background(Red))
