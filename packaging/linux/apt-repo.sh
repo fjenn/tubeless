@@ -16,20 +16,25 @@ set -euo pipefail
 out=${1:?usage: apt-repo.sh <out-dir> <deb>...}; shift
 [ $# -gt 0 ] || { echo "apt-repo: no .deb files" >&2; exit 1; }
 key=${APT_GPG_KEY_ID:?APT_GPG_KEY_ID: the signing key fingerprint}
-for t in apt-ftparchive gpg gzip; do command -v $t >/dev/null || { echo "apt-repo: needs $t (apt-utils, gnupg)" >&2; exit 1; }; done
+for t in apt-ftparchive dpkg-deb gpg gzip; do command -v $t >/dev/null || { echo "apt-repo: needs $t (apt-utils, gnupg)" >&2; exit 1; }; done
 
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 pool="$out/pool/main/t/tubeless"
 rm -rf "$out/pool" "$out/dists"
 mkdir -p "$pool"
-for d in "$@"; do cp "$d" "$pool/"; done
+# Debian file names (<package>_<version>_<arch>.deb): apt-ftparchive --arch picks a pool's files by that suffix
+for d in "$@"; do
+  read -r pkg ver arch < <(dpkg-deb -f "$d" Package Version Architecture | sed 's/^[^:]*: //' | paste -sd' ' -)
+  cp "$d" "$pool/${pkg}_${ver}_${arch}.deb"
+done
 
 cd "$out"
 for arch in amd64 arm64; do
   dir="dists/stable/main/binary-$arch"
   mkdir -p "$dir"
   apt-ftparchive --arch "$arch" packages pool > "$dir/Packages"
+  [ -s "$dir/Packages" ] || { echo "apt-repo: no $arch package in the pool" >&2; exit 1; }
   gzip -9kf "$dir/Packages"
 done
 apt-ftparchive \
