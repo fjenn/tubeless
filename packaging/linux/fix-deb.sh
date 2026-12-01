@@ -35,7 +35,7 @@ deps='libmpv2 | libmpv1, libwebkit2gtk-4.1-0'
 if grep -q '^Depends:' "$ctl"; then sed -i -E "/^Depends:/ s/[[:space:]]*\$/, $deps/" "$ctl"
 else echo "Depends: $deps" >> "$ctl"; fi
 # the Tubeless apt source, as Google Chrome does it (only when APT_REPO_URL is set: the repo must be online first,
-# packaging/linux/apt-repo.sh + .github/workflows/apt-repo.yml): its key in /usr/share/keyrings, and the postinst
+# packaging/linux/apt-repo.sh + .github/workflows/pages.yml): its key in /usr/share/keyrings, and the postinst
 # adds /etc/apt/sources.list.d/tubeless.list, so the system's own updates (Software Updater, apt upgrade,
 # unattended-upgrades) bring each new version; the app then never asks (desktop/AutoUpdate.kt `managed`)
 keyring="$here/linux/apt/tubeless-archive-keyring.gpg"

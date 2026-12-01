@@ -271,7 +271,7 @@ jobs:
           cp tools/signin-helper/target/release/signin-helper desktop/resources/linux/
       - name: Build .deb, .rpm and the app
         env:
-          # set (repo variable) once the apt repository is online: the .deb then adds it (fix-deb.sh, apt-repo.yml)
+          # set (repo variable) once the apt repository is online: the .deb then adds it (fix-deb.sh; pages.yml serves it)
           APT_REPO_URL: ${{ vars.APT_REPO_URL }}
         run: |
           sudo apt-get install -y rpm

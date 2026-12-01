@@ -5,7 +5,7 @@
 #   packaging/linux/apt-repo.sh <out-dir> Tubeless-x.y.z-linux-amd64.deb Tubeless-x.y.z-linux-arm64.deb
 #
 # The signing key is in the gpg home (GNUPGHOME) and named by APT_GPG_KEY_ID (its fingerprint). The key is made
-# once with packaging/linux/apt-key.sh; CI imports it from the APT_GPG_PRIVATE_KEY secret (.github/workflows/apt-repo.yml).
+# once with packaging/linux/apt-key.sh; CI imports it from the APT_GPG_PRIVATE_KEY secret (.github/workflows/pages.yml, served at /apt on the GitHub Pages site).
 #
 # Layout (served as plain files, e.g. GitHub Pages):
 #   dists/stable/{Release,InRelease,Release.gpg}, dists/stable/main/binary-{amd64,arm64}/Packages(.gz)

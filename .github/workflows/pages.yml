@@ -1,13 +1,25 @@
-name: Website redirect (GitHub Pages)
+name: Website redirect + apt repository (GitHub Pages)
 
-# The Tubeless website (site/: Instant mode, the install page, the bookmark's yt.js) moved to
-# https://opena.tech/tubeless/web/ (scripts/publish-site-opena.sh builds it into the opena.tech repo). GitHub Pages
-# (https://fjenn.github.io/tubeless/) only forwards there now: site/redirect/ (every page and 404 → the same path
-# on the new site; yt.js loads the new yt.js, so old bookmarks keep working). Runs only in the public repo.
+# GitHub Pages of the public repo (https://fjenn.github.io/tubeless/) serves two things:
+#  - site/redirect/: the Tubeless website (Instant mode, the install page, the bookmark's yt.js) moved to
+#    https://opena.tech/tubeless/web/ (scripts/publish-site-opena.sh builds it into the opena.tech repo); every page
+#    and 404 forwards to the same path on the new site, yt.js loads the new yt.js, so old bookmarks keep working.
+#  - apt/: the signed apt repository that keeps .deb installs up to date through the system's own updates (the way
+#    Google Chrome does it), built by packaging/linux/apt-repo.sh from the latest published release's .deb files.
+#    Real files under /apt/ are served as they are; 404.html only answers missing paths.
+# Each run rebuilds both (a Pages deploy replaces the whole site): on a published release, on a change to the
+# redirect pages, and by hand. Runs only in the public repo.
+#
+# The apt part is on while the variable APT_REPO_URL is set (Settings → Secrets and variables → Actions):
+#   variables  APT_REPO_URL    https://fjenn.github.io/tubeless/apt (release.yml also puts it in the .deb)
+#              APT_GPG_KEY_ID  the signing key's fingerprint (packaging/linux/apt-key.sh prints it)
+#   secret     APT_GPG_PRIVATE_KEY  the armored private key (~/.config/tubeless/apt-gnupg/private-key.asc)
 on:
+  release:
+    types: [published]
   push:
     branches: [main]
-    paths: [site/redirect/**, .github/workflows/pages.yml]
+    paths: [site/redirect/**, .github/workflows/pages.yml, packaging/linux/apt-repo.sh]
   workflow_dispatch:
 
 permissions:
@@ -17,19 +29,46 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     if: github.repository == 'fjenn/tubeless'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APT_REPO_URL: ${{ vars.APT_REPO_URL }}
+      APT_GPG_KEY_ID: ${{ vars.APT_GPG_KEY_ID }}
+      APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Redirect pages
+        run: cp -R site/redirect public
+      - name: apt repository from the latest release's .deb files
+        if: env.APT_REPO_URL != ''
+        run: |
+          for v in APT_GPG_KEY_ID APT_GPG_PRIVATE_KEY; do
+            [ -n "${!v}" ] || { echo "::error::$v is not set"; exit 1; }
+          done
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name)
+          echo "latest release: $tag"
+          mkdir debs
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -D debs -p 'Tubeless-*-linux-amd64.deb' -p 'Tubeless-*-linux-arm64.deb'
+          ls -la debs
+          # a .deb built before APT_REPO_URL was set does not add the source itself: still served, said here
+          for d in debs/*.deb; do dpkg-deb -c "$d" | grep -q tubeless-archive-keyring || echo "::warning::$d does not add the apt source (built without APT_REPO_URL)"; done
+          sudo apt-get install -y apt-utils gnupg
+          GNUPGHOME=$(mktemp -d); export GNUPGHOME
+          printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+          packaging/linux/apt-repo.sh public/apt debs/*.deb
+          cmp public/apt/tubeless-archive-keyring.gpg packaging/linux/apt/tubeless-archive-keyring.gpg \
+            || echo "::warning::the signing key is not the one in packaging/linux/apt (installed .debs trust that one)"
+          rm -rf "$GNUPGHOME"
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/redirect
+          path: public
   deploy:
     needs: build
     runs-on: ubuntu-latest
