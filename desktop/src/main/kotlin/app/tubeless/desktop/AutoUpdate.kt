@@ -87,7 +87,7 @@ object AutoUpdate : Updater {
                 when {
                     !f.name.equals("Tubeless.exe", ignoreCase = true) -> Install(Kind.NONE, null, "not the installed app")
                     folder == null || !Files.isWritable(folder.toPath()) -> Install(Kind.NONE, null, "folder not writable")
-                    forced == null && !perUserMsi() -> Install(Kind.NONE, null, "not a per-user MSI install (portable zip or per-machine)")
+                    forced == null && !perUserMsi(folder) -> Install(Kind.NONE, null, "not a per-user MSI install (portable zip or per-machine)")
                     else -> Install(Kind.WIN_MSI, f)
                 }
             }
@@ -103,10 +103,18 @@ object AutoUpdate : Updater {
         }
     }
 
-    /** Windows: the MSI installed it for this user (HKCU's uninstall list names it), so msiexec needs no UAC */
-    private fun perUserMsi(): Boolean = runCatching {
-        val (code, out) = run(listOf("reg", "query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", "/s", "/f", "Tubeless", "/d"), 15)
-        code == 0 && out.contains("Tubeless")
+    /** Windows: the per-user MSI put it in this user's %LOCALAPPDATA% (perUserInstall), so msiexec needs no UAC.
+     *  Windows Installer doesn't always list a per-user product under HKCU's uninstall key (found on Windows 11), so
+     *  the folder decides; an HKCU or HKLM uninstall entry whose InstallLocation is this folder also counts. */
+    private fun perUserMsi(folder: File): Boolean = runCatching {
+        val dir = folder.canonicalPath.trimEnd('\\')
+        val local = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let { File(it).canonicalPath.trimEnd('\\') }
+        if (local != null && dir.startsWith(local + "\\", ignoreCase = true)) return@runCatching true
+        listOf("HKCU", "HKLM").any { hive ->
+            val (code, out) = run(listOf("reg", "query", "$hive\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", "/s", "/v", "InstallLocation"), 15)
+            code == 0 && out.lineSequence().any { it.contains("InstallLocation") && it.trim().trimEnd('\\').endsWith(dir, ignoreCase = true) } &&
+                dir.startsWith(System.getProperty("user.home").trimEnd('\\') + "\\", ignoreCase = true)
+        }
     }.getOrDefault(false)
 
     /** macOS: the Team ID the new app must be signed with: this app's own (TUBELESS_UPDATE_TEAM only when it has none) */
