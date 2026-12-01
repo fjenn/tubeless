@@ -754,8 +754,11 @@ private fun LikePill(
 private fun DownloadChip(app: AppState, v: Video, iconOnly: Boolean = false) {
     val saved by app.offline.saved.collectAsState()
     val p = app.offline.progress[v.id]
+    val st = app.offline.stats[v.id]
     when {
         v.id in saved.items -> Chip(Sym.DownloadDone.fill, tr("Downloaded")) { app.go(Screen.Downloads) }
+        // stopped by an error (the reason is on the Downloads page) or paused: not a percentage that never moves
+        p != null && st?.paused == true -> Chip(Sym.Download.outline, if (st.waiting.isNotEmpty()) tr("Download stopped") else tr("Paused")) { app.go(Screen.Downloads) }
         p != null -> Chip(Sym.Downloading.outline, "${(p * 100).toInt()}%") { app.go(Screen.Downloads) }
         else -> Chip(Sym.Download.outline, if (iconOnly) "" else tr("Download")) { app.offline.asking = v }
     }

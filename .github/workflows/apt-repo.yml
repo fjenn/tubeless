@@ -50,7 +50,7 @@ jobs:
       - name: Build and sign
         run: |
           sudo apt-get install -y apt-utils gnupg
-          export GNUPGHOME=$(mktemp -d)
+          GNUPGHOME=$(mktemp -d); export GNUPGHOME
           printf '%s\n' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
           packaging/linux/apt-repo.sh repo debs/*.deb
           cmp repo/tubeless-archive-keyring.gpg packaging/linux/apt/tubeless-archive-keyring.gpg \

@@ -202,6 +202,12 @@ class Offline(private val app: AppState) {
     // ------------------------------------------------------------------ downloading
 
     private suspend fun download(q: QueuedDownload): SavedVideo {
+        // a browser that can't keep files (Safari's private window, website data turned off) says so now, instead
+        // of a download that sits at 0 % while every write fails
+        jsCheck().await<JsString>().toString().takeIf { it.isNotEmpty() }?.let { why ->
+            OfflineEvents.log("download_storage", "videoId" to q.id, "error" to why)
+            error(if (why.startsWith("storage: ")) noStorage(why) else why)
+        }
         val s = YouTube.stream(q.id)
         if (s.live) error(tr("Live streams can't be downloaded"))
         val video = s.video.firstOrNull { q.videoItag != 0 && it.itag == q.videoItag && it.indexRange != null }
@@ -292,8 +298,13 @@ class Offline(private val app: AppState) {
                 jsFetchTo(path, url, have.toDouble(), f.contentLength.toDouble()) { got -> progress(got.toLong()) }.await<JsAny>()
             } catch (e: Throwable) {
                 if (e is CancellationException) throw e
+                val why = e.message ?: "network error"
+                // the browser's storage refused (full, or gone): trying the network again would not help
+                if (why.contains("storage: ")) { OfflineEvents.log("download_storage", "videoId" to id, "error" to why); throw okio.IOException(noStorage(why)) }
                 have = jsSize(path).await<JsNumber>().toDouble().toLong()
-                if (++failures > 8) throw okio.IOException(e.message ?: "network error")
+                // nothing at all yet: a few quick tries (about half a minute), not minutes at 0 %; once bytes came, more
+                if (++failures > (if (have == 0L) 4 else 8)) throw okio.IOException(why)
+                if (id in stats) stats[id] = (stats[id] ?: DlStat()).copy(bps = 0, waiting = tr("Connection lost, trying again…"))
                 delay(1000L * failures * failures)
                 // the same link failing again: often googlevideo moving it to another server, which a page may not
                 // follow (the redirect's Origin turns "null", refused by CORS; youtube.com page, 2026-11-25), or a
@@ -337,6 +348,12 @@ private fun SavedFile.format(url: String) = Format(
     sampleRate = sampleRate, channels = channels,
 )
 
+/** why a download can't be kept in this browser, and where it can */
+private fun noStorage(why: String) =
+    if ("Quota" in why) tr("The browser's storage is full. Free some space, or use the Tubeless app: opena.tech/tubeless")
+    else tr("This browser can't keep downloads (private window, or website data turned off). Use a normal window, or the Tubeless app: opena.tech/tubeless")
+
+private fun jsCheck(): Promise<JsString> = js("tubeless.dl.check ? tubeless.dl.check() : Promise.resolve('')")
 private fun jsFetchTo(path: String, url: String, from: Double, len: Double, progress: (Double) -> Unit): Promise<JsAny> =
     js("tubeless.dl.fetchTo(path, url, from, len, progress)")
 private fun jsStatus(r: JsAny): Int = js("r.status")

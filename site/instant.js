@@ -761,7 +761,7 @@ parent.postMessage({ k: "tl-ready", origin: self.origin }, "*");
   const nope = async () => { throw new Error("Downloads need the Tubeless app or the extension"); };
   const dl = {
     fetchTo: async () => ({ status: 0, have: 0 }), writeText: nope, readText: nope, readBytes: nope,
-    size: async () => 0, saveFirst: async () => false, exists: async () => false, remove: async () => {}, exportJoined: nope,
+    size: async () => 0, check: async () => "Downloads need the Tubeless app or the extension", saveFirst: async () => false, exists: async () => false, remove: async () => {}, exportJoined: nope,
   };
 
   const ready = (async () => {

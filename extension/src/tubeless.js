@@ -494,6 +494,7 @@
   // ------------------------------------------------------------------ downloads: googlevideo → OPFS, joined with Mediabunny on export
   const dl = (() => {
     const CHUNK = 10 << 20;
+    const storageError = (e) => (e && String(e.message).startsWith("storage: ") ? e : new Error("storage: " + ((e && e.name) || "Error") + ": " + ((e && e.message) || e)));
     async function dir(path, create) {
       let d = await navigator.storage.getDirectory();
       const parts = path.split("/").filter(Boolean), name = parts.pop();
@@ -515,11 +516,16 @@
     navigator.storage?.persist?.().catch(() => {});
     return {
       // [url] from byte [from] into the OPFS file [path] (appended), in 10 MB ranges; {status, have}
+      // A storage failure (no OPFS: a private window, website data off; or the disk full) throws "storage: ...",
+      // which OfflineWeb.fetch stops on at once (no network retries): it would not get better by trying again
       async fetchTo(path, url, from, len, progress) {
-        const [d, n] = await dir(path, true);
-        const fh = await d.getFileHandle(n, { create: true });
-        const w = await fh.createWritable({ keepExistingData: from > 0 });
-        if (from > 0) await w.seek(from); else await w.truncate(0);
+        let w;
+        try {
+          const [d, n] = await dir(path, true);
+          const fh = await d.getFileHandle(n, { create: true });
+          w = await fh.createWritable({ keepExistingData: from > 0 });
+          if (from > 0) await w.seek(from); else await w.truncate(0);
+        } catch (e) { throw storageError(e); }
         let have = from;
         try {
           while (len <= 0 || have < len) {
@@ -543,7 +549,7 @@
                 const { done, value } = await rd.read();
                 if (done) break;
                 dl.last.phase = "write";
-                await w.write(value);
+                try { await w.write(value); } catch (e) { throw storageError(e); }
                 got += value.length;
                 progress(have + got);
               }
@@ -555,7 +561,18 @@
             if (r.status === 200 || got === 0) break;
           }
           return { status: 200, have };
-        } finally { await w.close(); }
+        } finally {
+          try { await w.close(); } catch (e) { throw storageError(e); }
+        }
+      },
+      // "" when this page can keep files (OPFS: a small file written, read back and removed), else why not
+      async check() {
+        try {
+          await this.writeText("offline/.check", "ok");
+          const ok = (await this.readText("offline/.check")) === "ok";
+          await this.remove("offline/.check");
+          return ok ? "" : "storage: the file read back differs";
+        } catch (e) { return storageError(e).message; }
       },
       async writeText(path, text) { const [d, n] = await dir(path, true); const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(text); await w.close(); },
       async readText(path) { return (await file(path)).text(); },
