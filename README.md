@@ -1,73 +1,89 @@
-<div align="center">
+<p align="center">
+  <img src="brand/tubeless-f-tl-mac.svg" width="128" height="128" alt="Tubeless icon">
+</p>
 
-<img src="brand/tubeless-f-tl-mac.svg" width="112" height="112" alt="Tubeless icon">
+<h1 align="center">Tubeless</h1>
 
-# Tubeless
+<p align="center">
+  YouTube without the ads. Free and open source,<br>
+  for Mac, Windows, Linux, iPhone and your browser.
+</p>
 
-**YouTube without the ads. Free and open source, for Mac, Windows, Linux, iPhone and your browser.**
+<p align="center">
+  <a href="https://github.com/fjenn/tubeless/releases/latest"><img src="https://img.shields.io/github/v/release/fjenn/tubeless?style=flat-square&label=release&labelColor=1b1b20&color=f7971d" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-f7971d?style=flat-square&labelColor=1b1b20" alt="License: GPL-3.0"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/macOS_·_Windows_·_Linux_·_iOS_·_browser-f7971d?style=flat-square&labelColor=1b1b20&label=platform" alt="Platforms: macOS, Windows, Linux, iOS, browser"></a>
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/fjenn/tubeless?label=release&color=f7971d)](https://github.com/fjenn/tubeless/releases/latest)
-[![License: GPL-3.0](https://img.shields.io/github/license/fjenn/tubeless?color=blue)](LICENSE)
-[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20iOS%20%7C%20browser-555)](#install)
+<p align="center">
+  <a href="https://opena.tech/tubeless"><img src="https://img.shields.io/badge/Download_Tubeless-f7971d?style=for-the-badge&logoColor=white" alt="Download Tubeless" height="44"></a>
+</p>
 
-### [Download Tubeless](https://opena.tech/tubeless)
-
-<sub>The page picks the right file for your computer. All files: <a href="https://github.com/fjenn/tubeless/releases/latest">latest release</a>.</sub>
+<p align="center">
+  <sub>The page picks the right file for your computer. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/issues">Report a bug</a></sub>
+</p>
 
 <br>
 
-<img src="docs/readme/home.webp" alt="Tubeless on a Mac: the Home feed" width="900">
-
-</div>
+<p align="center">
+  <img src="docs/readme/home.webp" alt="Tubeless on a Mac: the Home feed" width="900">
+</p>
 
 ## What you get
 
 Tubeless is a YouTube app that leaves the ads out. Watch signed out, or sign in with your own YouTube
-account and keep your Home feed, subscriptions, playlists and history. Everything else is what you'd
-expect from YouTube, plus the extras people usually install add-ons for.
+account and keep your Home feed, subscriptions, playlists and history, plus the extras people usually
+install add-ons for.
 
-| | |
-|---|---|
-| **No ads** | None before, during or between videos, none in feeds, search or Shorts. |
-| **Background play** | Keep listening with the window closed or the phone locked (apps; not in iPhone Safari). |
-| **Picture-in-picture** | A small floating player while you do something else. |
-| **HD and 4K** | Up to 4K and beyond on computers, in the codec your hardware plays best. |
-| **Downloads** | Save videos in the quality you pick and watch them offline. |
-| **SponsorBlock** | Sponsor segments, intros and reminders skipped for you. |
-| **Most replayed** | YouTube's replay wave and a frame preview on the seek bar, plus a jump to the best part. |
-| **Chapters** | Named chapters on the seek bar and in the menu. |
-| **Stable volume, voice boost** | Evens out loud and quiet parts; makes speech clearer. |
-| **Dislikes and DeArrow** | Dislike counts from Return YouTube Dislike; less clickbaity titles and thumbnails. |
-| **Your account** | Sign in with your YouTube account: likes, Watch later and playlists sync back. |
-| **Shorts your way** | Swipe through Shorts, or switch them off everywhere. |
-| **Updates itself** | Mac, Windows and Linux AppImage install new versions in the background. |
+- **No ads:** none before, during or between videos, none in feeds, search or Shorts.
+- **Background play:** keep listening with the window closed or the phone locked (apps; not in iPhone Safari).
+- **Picture-in-picture:** a small floating player while you do something else.
+- **HD and 4K:** up to 4K and beyond on computers, in the codec your hardware plays best.
+- **Downloads:** save videos in the quality you pick and watch them offline.
+- **SponsorBlock:** sponsor segments, intros and reminders skipped for you.
+- **Most replayed:** YouTube's replay wave and a frame preview on the seek bar, plus a jump to the best part.
+- **Chapters:** named chapters on the seek bar and in the menu.
+- **Stable volume, voice boost:** evens out loud and quiet parts; makes speech clearer.
+- **Dislikes and DeArrow:** dislike counts from Return YouTube Dislike; less clickbaity titles and thumbnails.
+- **Your account:** likes, Watch later and playlists sync back to YouTube.
+- **Shorts your way:** swipe through Shorts, or switch them off everywhere.
+- **Updates itself:** Mac, Windows and the Linux AppImage install new versions in the background; the `.deb` updates with your system updates.
 
 ## Screenshots
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/readme/watch.webp" alt="Watching a video, with the seek preview and the Most replayed wave"><br><sub>Watch page: seek preview, Most replayed, SponsorBlock segments</sub></td>
-    <td width="50%"><img src="docs/readme/shorts.webp" alt="Shorts"><br><sub>Shorts, one swipe at a time</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/readme/downloads.webp" alt="Downloads"><br><sub>Downloads for offline viewing</sub></td>
-    <td width="50%"><img src="docs/readme/settings.webp" alt="Settings"><br><sub>Settings: themes, designs, player extras</sub></td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/readme/watch.webp" alt="Watch page with the seek preview, the Most replayed wave and SponsorBlock segments" width="900">
+  <br><sub>Watch page: seek preview, Most replayed, SponsorBlock segments</sub>
+</p>
+
+<p align="center">
+  <img src="docs/readme/shorts.webp" alt="Shorts, one swipe at a time" width="440">
+  <img src="docs/readme/settings.webp" alt="Settings: themes, designs, player extras" width="440">
+  <br><sub>Shorts, one swipe at a time &nbsp;·&nbsp; Settings: themes, designs, player extras</sub>
+</p>
+
+<p align="center">
+  <img src="docs/readme/downloads.webp" alt="Downloads for offline viewing" width="900">
+  <br><sub>Downloads for offline viewing</sub>
+</p>
 
 ## Install
 
-**The easy way:** go to **[opena.tech/tubeless](https://opena.tech/tubeless)**. It detects your system and
-gives you the right download.
+The easy way: **[opena.tech/tubeless](https://opena.tech/tubeless)** detects your system and gives you the right download.
 
-| Platform | How | Updates |
-|---|---|---|
-| **Mac** (Apple silicon and Intel, macOS 15+) | [Download the DMG](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-mac-universal.dmg), open it and drag Tubeless to Applications. Signed and notarized by Apple. | Automatic |
-| **Windows** (x64) | Get the `.msi` from the [latest release](https://github.com/fjenn/tubeless/releases/latest) and run it. See the note below. | Automatic |
-| **Linux** (x86_64, arm64) | The `.AppImage` (make it executable and run it) or the `.deb` (`sudo apt install ./Tubeless-*.deb`) from the [latest release](https://github.com/fjenn/tubeless/releases/latest). | AppImage: automatic. `.deb`: through `apt upgrade` |
-| **iPhone / iPad** | Sideload it: see [below](#iphone-and-ipad) or [opena.tech/tubeless/iphone](https://opena.tech/tubeless/iphone). Not on the App Store. | Through AltStore / SideStore |
-| **Chrome, Edge, Brave** | Add the extension: [step-by-step guide](https://opena.tech/tubeless/web/install) (about one minute). | Download again from the guide |
-| **Safari, Firefox, any browser** | Add a bookmark: [step-by-step guide](https://opena.tech/tubeless/web/install). | Always the newest version |
+- **Mac** (Apple silicon and Intel, macOS 15+): [download the DMG](https://github.com/fjenn/tubeless/releases/latest/download/Tubeless-mac-universal.dmg),
+  open it and drag Tubeless to Applications. Signed and notarized by Apple. Updates itself.
+- **Windows** (x64): run the `.msi` from the [latest release](https://github.com/fjenn/tubeless/releases/latest).
+  Updates itself. See the note below.
+- **Linux** (x86_64, arm64): from the [latest release](https://github.com/fjenn/tubeless/releases/latest),
+  the `.AppImage` (make it executable and run it; updates itself) or the `.deb`
+  (`sudo apt install ./Tubeless-*.deb`; updates with your system updates).
+- **iPhone / iPad**: sideload it, see [below](#iphone-and-ipad) or [opena.tech/tubeless/iphone](https://opena.tech/tubeless/iphone).
+  Not on the App Store. Updates through AltStore / SideStore.
+- **Chrome, Edge, Brave**: add the extension with the [step-by-step guide](https://opena.tech/tubeless/web/install)
+  (about one minute). To update, download again from the guide.
+- **Safari, Firefox, any browser**: add a bookmark with the [step-by-step guide](https://opena.tech/tubeless/web/install).
+  Always the newest version.
 
 > [!NOTE]
 > **Windows:** the installer isn't code-signed yet. The first time, Edge may say the file *isn't
@@ -93,9 +109,8 @@ With a free Apple ID, sideloaded apps need a refresh every 7 days; [AltStore](ht
 ### Extension and bookmark
 
 The [install page](https://opena.tech/tubeless/web/install) shows only the steps for the browser you
-open it in. The extension and the bookmark run Tubeless right inside your browser and use the YouTube
-account you're already signed in with there. The bookmark always loads the newest version, so there is
-nothing to update.
+open it in. Both run Tubeless right inside your browser and use the YouTube account you're already
+signed in with there. The bookmark always loads the newest version, so there is nothing to update.
 
 ## How it works and privacy
 
