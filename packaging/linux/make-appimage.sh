@@ -50,8 +50,8 @@ for f in WebKitNetworkProcess WebKitWebProcess injected-bundle/libwebkit2gtkinje
   install -D "$wk/$f" "$AppDir/usr/lib/$triplet/webkit2gtk-4.1/$f"
 done
 
-curl -fsSL -o "$work/linuxdeploy" "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-$arch.AppImage"
-curl -fsSL -o "$work/linuxdeploy-plugin-gtk.sh" "$GTK_PLUGIN"
+curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o "$work/linuxdeploy" "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-$arch.AppImage"
+curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o "$work/linuxdeploy-plugin-gtk.sh" "$GTK_PLUGIN"
 chmod +x "$work/linuxdeploy" "$work/linuxdeploy-plugin-gtk.sh"
 PATH="$work:$PATH" APPIMAGE_EXTRACT_AND_RUN=1 NO_STRIP=1 DEPLOY_GTK_VERSION=3 \
   "$work/linuxdeploy" --appdir "$AppDir" --executable "$AppDir/usr/bin/signin-helper" --library "$mpv" --plugin gtk >"$work/linuxdeploy.log" 2>&1 ||
@@ -99,7 +99,7 @@ chmod +x "$AppDir/AppRun" "$AppDir/usr/bin/signin-helper-run"
 echo "bundled: $(find "$AppDir/usr/lib" -type f | wc -l) libraries, $(du -sh "$AppDir/usr/lib" | cut -f1)"
 
 # the static type2 runtime, with the fusermount "Error:" line blanked (the string must be there exactly once)
-curl -fsSL -o "$work/runtime" "$RUNTIME"
+curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o "$work/runtime" "$RUNTIME"
 python3 - "$work/runtime" <<'EOF'
 import sys
 p = sys.argv[1]
@@ -108,7 +108,7 @@ m = b'Error: No suitable fusermount binary found on the $PATH'
 assert b.count(m) == 1, 'runtime: the fusermount message is not there exactly once'
 open(p, 'wb').write(b.replace(m, b'\0' + m[1:]))
 EOF
-curl -fsSL -o "$work/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$arch.AppImage"
+curl -fsSL --retry 6 --retry-all-errors --retry-delay 10 -o "$work/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$arch.AppImage"
 chmod +x "$work/appimagetool"
 ARCH=$arch APPIMAGE_EXTRACT_AND_RUN=1 "$work/appimagetool" --no-appstream --runtime-file "$work/runtime" "$AppDir" "$out"
 ls -la "$out"
