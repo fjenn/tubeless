@@ -16,11 +16,17 @@
 </p>
 
 <p align="center">
-  <a href="https://opena.tech/tubeless"><img src="https://img.shields.io/badge/Download_Tubeless-f7971d?style=for-the-badge&logoColor=white" alt="Download Tubeless" height="44"></a>
+  <a href="https://opena.tech/download/tubeless?p=mac"><img src="docs/readme/download-mac.png" alt="Download for Mac" height="66"></a>
+  <a href="https://opena.tech/download/tubeless?p=windows"><img src="docs/readme/download-windows.png" alt="Download for Windows" height="66"></a>
+  <a href="https://opena.tech/download/tubeless?p=linux"><img src="docs/readme/download-linux.png" alt="Download for Linux" height="66"></a>
+  <br>
+  <a href="https://opena.tech/download/tubeless?p=android"><img src="docs/readme/download-android.png" alt="Download for Android" height="66"></a>
+  <a href="https://opena.tech/download/tubeless?p=ios"><img src="docs/readme/download-iphone.png" alt="Get it on iPhone" height="66"></a>
+  <a href="https://opena.tech/tubeless/web/install"><img src="docs/readme/download-browser.png" alt="Use Tubeless in your browser" height="66"></a>
 </p>
 
 <p align="center">
-  <sub>The page picks the right file for your computer. &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/issues">Report a bug</a></sub>
+  <sub>Mac: one app for Apple silicon and Intel, signed and notarized. &nbsp;·&nbsp; <a href="https://opena.tech/tubeless">Website</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/releases/latest">All files</a> &nbsp;·&nbsp; <a href="https://github.com/fjenn/tubeless/issues">Report a bug</a></sub>
 </p>
 
 <br>
