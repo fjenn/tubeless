@@ -15,7 +15,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Size
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.togetherWith
@@ -80,8 +81,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -117,6 +122,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -385,6 +392,17 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     val prefs by app.store.settings.state.collectAsState()
     val dtap = !touch || prefs.doubleTapSeek
     val swipe = prefs.swipeGestures
+    // the screen's edges belong to the system: sideways from a side is Back, down from the top brings
+    // the status bar back. Those touches must not also scrub the video or leave full screen.
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val gestures = WindowInsets.systemGestures
+    val statusBars = WindowInsets.statusBars
+    val navBars = WindowInsets.navigationBars
+    val leftEdge = with(density) { maxOf(24.dp.toPx(), gestures.getLeft(this, layoutDirection).toFloat()) }
+    val rightEdge = with(density) { maxOf(24.dp.toPx(), gestures.getRight(this, layoutDirection).toFloat()) }
+    val topEdge = with(density) { maxOf(56.dp.toPx(), statusBars.getTop(this).toFloat()) }
+    val bottomEdge = with(density) { maxOf(48.dp.toPx(), navBars.getBottom(this).toFloat()) }
     // the mouse: on the outer box, so moving over the buttons counts too
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -463,23 +481,12 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                 .let { if (tv) it.onKeyEvent { e -> e.type == KeyEventType.KeyDown && remote(e.key) }.focusRequester(videoFocus).focusable() else it }
                 // swiped sideways: the whole width is a minute and a half (less in a short video), a tick
                 // every five seconds; it jumps there when the finger lifts
-                .pointerInput(touch, st.durationMs > 0, app.playback.video?.live == true) {
+                .pointerInput(touch, st.durationMs > 0, app.playback.video?.live == true, leftEdge, rightEdge) {
                     if (!touch || app.playback.video?.live == true) return@pointerInput
                     var base = 0L; var travel = 0f; var lastTick = 0L
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            base = player.state.value.positionMs; travel = 0f; lastTick = base
-                            scrub = base to 0L
-                        },
-                        onDragEnd = {
-                            scrub?.let { (to, by) -> if (by != 0L) player.seekTo(to) }
-                            scrub = null
-                        },
-                        onDragCancel = { scrub = null },
-                    ) { c, dx ->
-                        c.consume()
+                    fun move(dx: Float) {
                         val dur = player.state.value.durationMs
-                        if (dur <= 0 || size.width <= 0) return@detectHorizontalDragGestures
+                        if (dur <= 0 || size.width <= 0) return
                         val span = minOf(90_000L, dur)
                         travel += dx
                         val raw = base + (travel / size.width * span).toLong()
@@ -492,6 +499,22 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                         if (marks.size > 1 && marks.indexOfLast { it.startMs <= prev } != marks.indexOfLast { it.startMs <= to }) {
                             lastTick = to; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                         } else if (abs(to - lastTick) >= 5_000L) { lastTick = to; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick) }
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // from a side edge: the system's Back gesture, not a seek
+                        if (down.position.x < leftEdge || down.position.x > size.width - rightEdge) return@awaitEachGesture
+                        var over = 0f
+                        val start = awaitHorizontalTouchSlopOrCancellation(down.id) { c, o -> c.consume(); over = o } ?: return@awaitEachGesture
+                        base = player.state.value.positionMs; travel = 0f; lastTick = base
+                        scrub = base to 0L
+                        move(over)
+                        val ended = horizontalDrag(start.id) { c ->
+                            c.consume()
+                            move(c.position.x - c.previousPosition.x)
+                        }
+                        if (ended) scrub?.let { (to, by) -> if (by != 0L) player.seekTo(to) }
+                        scrub = null
                     }
                 }
                 .pointerInput(touch, st.durationMs, w, dtap) {
@@ -594,13 +617,13 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                 // beside the comments on a tablet the same, on the outer thirds (the middle still
                 // swipes the video down into the mini player)
                 // full screen: swipe down in the middle to leave it (#64)
-                .pointerInput(touch, fullscreen, sideGestures, swipe) {
+                .pointerInput(touch, fullscreen, sideGestures, swipe, topEdge, bottomEdge) {
                     if (!touch || !(fullscreen || (swipe && sideGestures))) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         // a swipe that starts at the very top or bottom is the system's: it brings the status and
                         // navigation bars back; it must not also move the volume or brightness (or leave full screen)
-                        if (fullscreen && (down.position.y < 40.dp.toPx() || down.position.y > size.height - 40.dp.toPx())) return@awaitEachGesture
+                        if (down.position.y < topEdge || down.position.y > size.height - bottomEdge) return@awaitEachGesture
                         val x = down.position.x
                         val middle = x in size.width / 3f..size.width * 2f / 3f
                         if (fullscreen && (middle || !swipe)) {
