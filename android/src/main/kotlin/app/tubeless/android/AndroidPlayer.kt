@@ -143,7 +143,10 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(10_000)
-        .setSeekForwardIncrementMs(10_000))
+        .setSeekForwardIncrementMs(10_000)
+        // Leave the panel at its own refresh rate. Matching a 60 fps video to 60 Hz at normal speed left the
+        // display there when a press asked for 2x, where that video needs 120 fps and the picture juddered.
+        .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF))
 
     private val preloads: DefaultPreloadManager = preloadBuilder.build()
     private val preloadSelector: DefaultTrackSelector? = selectors.lastOrNull()?.takeIf { selectors.size > 1 }
@@ -483,10 +486,7 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     override fun seekTo(ms: Long) = exo.seekTo(ms)
 
     override fun setSpeed(x: Float) {
-        // ExoPlayer asks the screen for the video's frame rate times the speed (60 fps at 2x = 120 Hz): on many
-        // phones that switches the display mode in the middle of playing and the picture hitches (hold for 2x).
-        // Above normal speed there is nothing to match, so it is left alone.
-        exo.videoChangeFrameRateStrategy = if (x > 1.01f) C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+        // the display is left at its own rate (see the player's builder), so changing speed never switches it
         exo.playbackParameters = PlaybackParameters(x); sync()
     }
 
