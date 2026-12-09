@@ -98,6 +98,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -281,6 +282,12 @@ const val MAX_SPEED = 4f
 private fun perceived(b: Float) = b.coerceIn(0f, 1f).toDouble().pow(1 / 2.2).toFloat()
 private fun actual(p: Float) = p.coerceIn(0f, 1f).toDouble().pow(2.2).toFloat().coerceAtLeast(0.004f)
 
+/**
+ * The chapters list is open. Kept here, not inside the buttons that open it: those live in the controls overlay,
+ * which fades out after a few seconds and would take the list down with it.
+ */
+private var chaptersOpen by mutableStateOf(false)
+
 @Composable
 private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) {
     val touch = app.platform.touch
@@ -314,8 +321,9 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val settingsNow by rememberUpdatedState(settings)
 
-    LaunchedEffect(shown, poke, st.playing, dragging, settings) {
-        if (shown && st.playing && dragging == null && !settings) {
+    DisposableEffect(Unit) { onDispose { chaptersOpen = false } }
+    LaunchedEffect(shown, poke, st.playing, dragging, settings, chaptersOpen) {
+        if (shown && st.playing && dragging == null && !settings && !chaptersOpen) {
             delay(if (touch) 3000 else 2500)
             shown = false
         }
@@ -590,6 +598,9 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                     if (!touch || !(fullscreen || (swipe && sideGestures))) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // a swipe that starts at the very top or bottom is the system's: it brings the status and
+                        // navigation bars back; it must not also move the volume or brightness (or leave full screen)
+                        if (fullscreen && (down.position.y < 40.dp.toPx() || down.position.y > size.height - 40.dp.toPx())) return@awaitEachGesture
                         val x = down.position.x
                         val middle = x in size.width / 3f..size.width * 2f / 3f
                         if (fullscreen && (middle || !swipe)) {
@@ -669,6 +680,7 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
             if (touch) TouchOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, ::seekBy, { poke++ }, { settings = true })
             else MouseOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, settings, { settings = it; poke++ }, playFocus.takeIf { tv }) { inBar = it }
         }
+        if (chaptersOpen) ChaptersSheet(app) { chaptersOpen = false }
         SponsorPill(app, lifted = shown || st.ended || !st.playing)
         DubPill(app, st, shown = shown || !st.playing)
         JumpAheadPill(app, lifted = shown || st.ended || !st.playing)
@@ -876,7 +888,6 @@ private fun PlayButton(st: PlayerState, onClick: () -> Unit) {
 @Composable
 private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remaining: Boolean, onTime: () -> Unit) {
     val pos = dragging?.let { (it * st.durationMs).toLong() } ?: st.positionMs
-    var list by remember { mutableStateOf(false) }
     val chapter = app.playback.chapters.lastOrNull { it.startMs <= pos }
     val live = app.playback.video?.live == true
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -891,14 +902,13 @@ private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remainin
             }
         }
         if (chapter != null && chapter.title.isNotEmpty()) Row(
-            Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable { list = true }.padding(start = 12.dp, end = 8.dp),
+            Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable { chaptersOpen = true }.padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
             Icon(Sym.ChevronRight.outline, null, tint = Color(0xB3FFFFFF), modifier = Modifier.size(16.dp))
         }
     }
-    if (list) ChaptersSheet(app) { list = false }
 }
 
 @Composable
@@ -1012,7 +1022,6 @@ private fun Volume(app: AppState, st: PlayerState) {
 @Composable
 private fun TimeText(app: AppState, st: PlayerState, dragging: Float?, toLive: () -> Unit = {}) {
     val pos = dragging?.let { (it * st.durationMs).toLong() } ?: st.positionMs
-    var list by remember { mutableStateOf(false) }
     val chapter = app.playback.chapters.lastOrNull { it.startMs <= pos }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (app.playback.video?.live == true) {
@@ -1029,10 +1038,9 @@ private fun TimeText(app: AppState, st: PlayerState, dragging: Float?, toLive: (
         )
         if (chapter != null && chapter.title.isNotEmpty()) Text(
             " • " + chapter.title + " ›", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(4.dp)).clickable { list = true },
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(4.dp)).clickable { chaptersOpen = true },
         )
     }
-    if (list) ChaptersSheet(app) { list = false }
 }
 
 /** every chapter with its picture and time; the one playing is marked, a press jumps there */

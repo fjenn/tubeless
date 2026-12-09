@@ -199,6 +199,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** a sheet or dialog is a window of its own and brings the bars back: when it is gone they hide again */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && (full || immersive)) bars(false)
+    }
+
     private fun bars(show: Boolean) {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         if (show) c.show(WindowInsetsCompat.Type.systemBars())
