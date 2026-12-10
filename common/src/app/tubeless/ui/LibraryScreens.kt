@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -53,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tubeless.data.Transfer
@@ -367,16 +370,29 @@ fun LibraryScreen(app: AppState) {
     var accountLists by remember(app.account) { mutableStateOf(if (app.feedSource.signedIn) YouTubeAccount.lastPlaylists else emptyList()) }
     // signed in: the account's own History row and its Watch later / Liked videos (count, picture), as YouTube's You page
     var accountHist by remember(app.account) { mutableStateOf<List<Video>?>(null) }
-    if (app.feedSource.signedIn) LaunchedEffect(app.account) {
-        accountLists = runCatching { YouTubeAccount.playlists() }.getOrNull().orEmpty()
-        accountHist = runCatching { YouTubeAccount.history()?.takeIf { !it.loggedOut }?.everything?.filter { !it.short } }.getOrNull()
+    // a failed refresh keeps what is on screen (YouTube unreachable, a dropped connection)
+    val loadAccount: suspend () -> Unit = {
+        runCatching { YouTubeAccount.playlists() }.getOrNull()?.let { accountLists = it }
+        runCatching { YouTubeAccount.history() }.getOrNull()?.takeIf { !it.loggedOut }?.let { accountHist = it.everything.filter { v -> !v.short } }
     }
+    if (app.feedSource.signedIn) LaunchedEffect(app.account) { loadAccount() }
     val system = if (app.feedSource.signedIn) YouTubeAccount.systemLists.takeIf { accountLists.isNotEmpty() || it.isNotEmpty() } else null
     // YouTube's feed can lag behind a video watched a moment ago (and one watched offline never reaches it),
     // so keep this device's recent watches on top of the account's list instead of replacing it
     val hist: List<Video> = accountHist?.let { mergeRecentHistory(it, lib.hist) } ?: lib.hist.map { it.video() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { YouHeader(app) }
+    val list = rememberLazyListState()
+    var headerHeight by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    Refreshable(
+        app,
+        refresh = if (app.feedSource.signedIn) loadAccount else null,
+        atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 },
+        toTop = { list.animateScrollToItem(0) },
+        // the spinner comes down from the History header, not over the account above it
+        indicatorTop = with(density) { headerHeight.toDp() },
+    ) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { Box(Modifier.onSizeChanged { headerHeight = it.height }) { YouHeader(app) } }
         item {
             YouShelfTitle(tr("History"), onAll = { app.go(Screen.History) })
             if (hist.isEmpty()) Text(tr("Videos you watch show up here"), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -426,6 +442,7 @@ fun LibraryScreen(app: AppState) {
         item { LibRow(Sym.Psychology.outline, tr("What Tubeless learned about you"), "") { app.go(Screen.Learned) } }
         item { LibRow(Sym.SwapVert.outline, tr("Import and export"), "") { app.go(Screen.SettingsPage("data")) } }
         item { LibRow(Sym.Settings.outline, tr("Settings"), "") { app.go(Screen.Settings) } }
+    }
     }
     if (newPl) NameDialog(tr("New playlist"), "", { newPl = false }) { app.store.newPlaylist(it, null) }
 }

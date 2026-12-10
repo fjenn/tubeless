@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -726,7 +727,16 @@ private fun ShortsRun(run: List<Video>, app: AppState) {
  * shows a spinner at the top and lands at the top of the fresh list.
  */
 @Composable
-fun Refreshable(app: AppState, refresh: (suspend () -> Unit)?, atTop: () -> Boolean, toTop: suspend () -> Unit, content: @Composable () -> Unit) {
+fun Refreshable(
+    app: AppState,
+    refresh: (suspend () -> Unit)?,
+    atTop: () -> Boolean,
+    toTop: suspend () -> Unit,
+    /** where the spinner comes down from, measured from the top of [content]: a page whose list starts
+     *  below a header (the You tab's History) shows it from that header rather than over the header */
+    indicatorTop: Dp = 0.dp,
+    content: @Composable () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -751,8 +761,24 @@ fun Refreshable(app: AppState, refresh: (suspend () -> Unit)?, atTop: () -> Bool
     val start = remember { tick }
     LaunchedEffect(tick) { if (tick != start) { if (refresh != null) again() else toTop() } }
     if (refresh != null && app.platform.touch && !app.platform.tv) {
-        androidx.compose.material3.pulltorefresh.PullToRefreshBox(busy, again, Modifier.fillMaxSize()) { content() }
-    } else if (refresh != null && !app.platform.tv) DeskPull(busy, atTop, again, content)
+        val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+            isRefreshing = busy,
+            onRefresh = again,
+            modifier = Modifier.fillMaxSize(),
+            state = pull,
+            indicator = {
+                // clip at the inset line: idle, the indicator hides just above it (rather than showing
+                // permanently over the header); a pull brings it down out of the header
+                Box(Modifier.align(Alignment.TopCenter).padding(top = indicatorTop).clipToBounds()) {
+                    androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                        state = pull,
+                        isRefreshing = busy,
+                    )
+                }
+            },
+        ) { content() }
+    } else if (refresh != null && !app.platform.tv) DeskPull(busy, atTop, again, indicatorTop, content)
     else content()
 }
 
@@ -762,7 +788,7 @@ fun Refreshable(app: AppState, refresh: (suspend () -> Unit)?, atTop: () -> Bool
  * reloads. A gesture that only reaches the top on its way up never reloads (the next one must start there).
  */
 @Composable
-private fun DeskPull(busy: Boolean, atTop: () -> Boolean, pull: () -> Unit, content: @Composable () -> Unit) {
+private fun DeskPull(busy: Boolean, atTop: () -> Boolean, pull: () -> Unit, topInset: Dp = 0.dp, content: @Composable () -> Unit) {
     var drag by remember { mutableStateOf(0f) }      // 0..1 of the way to a reload
     var lastAt by remember { mutableStateOf(0L) }
     val doPull by androidx.compose.runtime.rememberUpdatedState(pull)
@@ -795,7 +821,7 @@ private fun DeskPull(busy: Boolean, atTop: () -> Boolean, pull: () -> Unit, cont
         if (shown > 0.01f) {
             val c = MaterialTheme.colorScheme
             Box(
-                Modifier.align(Alignment.TopCenter).padding(top = 8.dp + 40.dp * shown).size(40.dp)
+                Modifier.align(Alignment.TopCenter).padding(top = topInset + 8.dp + 40.dp * shown).size(40.dp)
                     .graphicsLayer { alpha = shown.coerceIn(0f, 1f); shadowElevation = 6.dp.toPx(); shape = CircleShape; clip = true }
                     .background(c.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
