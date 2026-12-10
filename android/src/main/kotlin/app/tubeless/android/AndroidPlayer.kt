@@ -58,6 +58,7 @@ import app.tubeless.engine.Caption
 import app.tubeless.engine.Dash
 import app.tubeless.engine.Format
 import app.tubeless.engine.Net
+import app.tubeless.engine.Quality
 import app.tubeless.engine.Stream
 import app.tubeless.engine.YouTube
 import app.tubeless.ui.PlayOptions
@@ -143,7 +144,10 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
         .setSeekBackIncrementMs(10_000)
-        .setSeekForwardIncrementMs(10_000))
+        .setSeekForwardIncrementMs(10_000)
+        // Leave the panel at its own refresh rate. Matching a 60 fps video to 60 Hz at normal speed left the
+        // display there when a press asked for 2x, where that video needs 120 fps and the picture juddered.
+        .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF))
 
     private val preloads: DefaultPreloadManager = preloadBuilder.build()
     private val preloadSelector: DefaultTrackSelector? = selectors.lastOrNull()?.takeIf { selectors.size > 1 }
@@ -369,6 +373,27 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
         }
     }
 
+    /**
+     * The height the player may use for [s] (QUALITY): a quality picked in Settings (or the mobile-data one) is a
+     * label — a portrait video's 480p is 480×854, so limiting its height to 480 would leave only 240p. Auto for a
+     * Short is the height that fills this screen, as the other platforms fit it; for a normal video it stays Auto.
+     */
+    private fun heightLimit(s: Stream, o: PlayOptions): Int {
+        val cap = when {
+            o.maxHeight != Quality.AUTO -> o.maxHeight
+            o.loop && screen.x > 0 && screen.y > 0 ->
+                Quality.fit(screen.x, screen.y, s.video.map { it.width to it.height }.distinct()).takeIf { it > 0 } ?: Quality.AUTO
+            else -> Quality.AUTO
+        }
+        if (cap == Quality.AUTO || cap <= 0) return Quality.AUTO
+        val video = s.video.filter { it.width > 0 && it.height > 0 }
+        if (video.isEmpty()) return cap
+        fun label(f: Format) = f.qualityLabel.takeWhile { it.isDigit() }.toIntOrNull() ?: minOf(f.width, f.height)
+        val fits = video.filter { label(it) <= cap }
+        // nothing at or below the pick (a tiny upload): the smallest there is still plays
+        return (fits.ifEmpty { listOf(video.minBy { label(it) }) }).maxOf { it.height }
+    }
+
     override fun load(s: Stream, o: PlayOptions) {
         // the language Playback chose (the original, or a dub in yours: AudioPick.preferred); the same video again (fresh stream URLs) keeps its own
         val audioLang = o.audioLang ?: exo.trackSelectionParameters.preferredAudioLanguages.firstOrNull()?.takeIf { stream?.id == s.id }
@@ -387,7 +412,10 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             awaitingPicture = other && !car && !o.audioOnly)
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .setMinVideoSize(0, 0)
-            .setMaxVideoSize(Int.MAX_VALUE, o.maxHeight)
+            .setMaxVideoSize(Int.MAX_VALUE, heightLimit(s, o))
+            // a Short is buffered whole within seconds: its adaptive pick never climbs before it loops, so it
+            // starts at the best one the cap allows (YouTube's Shorts start sharp too)
+            .setForceHighestSupportedBitrate(o.loop)
             .setPreferredAudioLanguage(audioLang)      // null: the original track (the manifest's "main" one)
             .setPreferredTextLanguage(caption?.lang)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, caption == null)
@@ -423,9 +451,12 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
             standbyId = s.id
         }
         if (s.id in preloaded || s.id == stream?.id) return
-        // the preload picks the tracks the player will: the same height cap and sound
+        // the preload picks the tracks the player will: the same height cap, quality and sound
         preloadSelector?.let { sel ->
-            sel.setParameters(sel.buildUponParameters().setMaxVideoSize(Int.MAX_VALUE, o.maxHeight).setPreferredAudioLanguage(o.audioLang))
+            sel.setParameters(sel.buildUponParameters()
+                .setMaxVideoSize(Int.MAX_VALUE, heightLimit(s, o))
+                .setForceHighestSupportedBitrate(o.loop)
+                .setPreferredAudioLanguage(o.audioLang))
         }
         val m = item(s, o, null, null)
         preloaded[s.id] = m
@@ -483,12 +514,13 @@ class AndroidPlayer(private val ctx: Context) : VideoPlayer {
     override fun seekTo(ms: Long) = exo.seekTo(ms)
 
     override fun setSpeed(x: Float) {
+        // the display is left at its own rate (see the player's builder), so changing speed never switches it
         exo.playbackParameters = PlaybackParameters(x); sync()
     }
 
     override fun setHeight(h: Int) {
         val p: TrackSelectionParameters.Builder = exo.trackSelectionParameters.buildUpon()
-        if (h <= 0) p.setMinVideoSize(0, 0).setMaxVideoSize(Int.MAX_VALUE, opts.maxHeight)
+        if (h <= 0) p.setMinVideoSize(0, 0).setMaxVideoSize(Int.MAX_VALUE, stream?.let { heightLimit(it, opts) } ?: opts.maxHeight)
         else p.setMinVideoSize(0, h).setMaxVideoSize(Int.MAX_VALUE, h)
         exo.trackSelectionParameters = p.build()
         sync()

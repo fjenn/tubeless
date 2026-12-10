@@ -42,6 +42,8 @@ class Playback(private val app: AppState) {
         val onTick = mutableListOf<(Playback, Video, PlayerState) -> Unit>()
         /** the current video played to its end */
         val onEnd = mutableListOf<(Playback, Video) -> Unit>()
+        /** the video was closed before its end (the player is gone, not the video finished) */
+        val onClose = mutableListOf<(Playback, Video) -> Unit>()
     }
 
     var video by mutableStateOf<Video?>(null)
@@ -544,6 +546,7 @@ class Playback(private val app: AppState) {
     fun close() {
         cancelUpNext()
         finishCurrent()
+        video?.let { v -> for (f in onClose) f(this, v) }
         job?.cancel()
         player.stop()
         video = null; stream = null; details = null; error = null; errorAge = false; queue = emptyList(); ownQueue = false

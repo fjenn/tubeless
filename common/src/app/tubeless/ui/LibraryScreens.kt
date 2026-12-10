@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -53,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tubeless.data.Transfer
@@ -367,21 +370,37 @@ fun LibraryScreen(app: AppState) {
     var accountLists by remember(app.account) { mutableStateOf(if (app.feedSource.signedIn) YouTubeAccount.lastPlaylists else emptyList()) }
     // signed in: the account's own History row and its Watch later / Liked videos (count, picture), as YouTube's You page
     var accountHist by remember(app.account) { mutableStateOf<List<Video>?>(null) }
-    if (app.feedSource.signedIn) LaunchedEffect(app.account) {
-        accountLists = runCatching { YouTubeAccount.playlists() }.getOrNull().orEmpty()
-        accountHist = runCatching { YouTubeAccount.history()?.takeIf { !it.loggedOut }?.everything?.filter { !it.short } }.getOrNull()
+    // a failed refresh keeps what is on screen (YouTube unreachable, a dropped connection)
+    val loadAccount: suspend () -> Unit = {
+        runCatching { YouTubeAccount.playlists() }.getOrNull()?.let { accountLists = it }
+        runCatching { YouTubeAccount.history() }.getOrNull()?.takeIf { !it.loggedOut }?.let { accountHist = it.everything.filter { v -> !v.short } }
     }
+    if (app.feedSource.signedIn) LaunchedEffect(app.account) { loadAccount() }
     val system = if (app.feedSource.signedIn) YouTubeAccount.systemLists.takeIf { accountLists.isNotEmpty() || it.isNotEmpty() } else null
-    val hist: List<Video> = accountHist ?: lib.hist.map { it.video() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { YouHeader(app) }
+    // YouTube's feed can lag behind a video watched a moment ago (and one watched offline never reaches it),
+    // so keep this device's recent watches on top of the account's list instead of replacing it
+    val hist: List<Video> = accountHist?.let { mergeRecentHistory(it, lib.hist) } ?: lib.hist.map { it.video() }
+    val list = rememberLazyListState()
+    var headerHeight by remember { mutableStateOf(0) }
+    var historyHeaderHeight by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    Refreshable(
+        app,
+        refresh = if (app.feedSource.signedIn) loadAccount else null,
+        atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 },
+        toTop = { list.animateScrollToItem(0) },
+        // the spinner comes down from under the History header, not over the account above it
+        indicatorTop = with(density) { (headerHeight + historyHeaderHeight).toDp() },
+    ) {
+    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { Box(Modifier.onSizeChanged { headerHeight = it.height }) { YouHeader(app) } }
         item {
-            YouShelfTitle(tr("History"), onAll = { app.go(Screen.History) })
+            Box(Modifier.onSizeChanged { historyHeaderHeight = it.height }) {
+                YouShelfTitle(tr("History"), onAll = { app.go(Screen.History) })
+            }
             if (hist.isEmpty()) Text(tr("Videos you watch show up here"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            // a new row when the account's History replaces the local one: the old row's scroll position followed
-            // its first item by key and opened the account's row scrolled, its newest videos off to the left
-            else androidx.compose.runtime.key(accountHist == null) { LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(hist.take(20), key = { it.id }) { v ->
                     Column(Modifier.width(160.dp).tvClickable { app.watch(v) }) {
                         if (!app.store.settings.value.hideThumbs) Thumb(v, app, Modifier.fillMaxWidth(), rounded = 8)
@@ -389,7 +408,7 @@ fun LibraryScreen(app: AppState) {
                         if (v.author.isNotEmpty()) Text(v.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            } }
+            }
         }
         item {
             YouShelfTitle(tr("Playlists"), onAdd = { newPl = true }, onAll = null)
@@ -427,7 +446,17 @@ fun LibraryScreen(app: AppState) {
         item { LibRow(Sym.SwapVert.outline, tr("Import and export"), "") { app.go(Screen.SettingsPage("data")) } }
         item { LibRow(Sym.Settings.outline, tr("Settings"), "") { app.go(Screen.Settings) } }
     }
+    }
     if (newPl) NameDialog(tr("New playlist"), "", { newPl = false }) { app.store.newPlaylist(it, null) }
+}
+
+/** The account's history with this device's recent watches (newest first) on top: a video just watched
+ *  can take a while to show up in YouTube's feed, and one watched offline never does. Deduped by id. */
+private fun mergeRecentHistory(account: List<Video>, local: List<Meta>, limit: Int = 20): List<Video> {
+    if (local.isEmpty()) return account
+    val known = account.mapTo(HashSet()) { it.id }
+    val recent = local.asSequence().filter { it.id !in known }.take(limit).map { it.video() }.toList()
+    return if (recent.isEmpty()) account else recent + account
 }
 
 /** a row's title on the You tab, as YouTube's: bold, with + and a "View all" pill on the right */
@@ -497,6 +526,7 @@ private class Day(val title: String, val videos: List<Video>)
 @Composable
 private fun AccountHistory(app: AppState, fail: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val lib by app.store.lib.state.collectAsState()
     var q by remember { mutableStateOf("") }
     var days by remember(app.account) { mutableStateOf<List<Day>>(emptyList()) }
     var next by remember(app.account) { mutableStateOf<String?>(null) }
@@ -555,7 +585,9 @@ private fun AccountHistory(app: AppState, fail: () -> Unit) {
                 }
             }
         }
-        val shown = days.map { d -> Day(d.title, d.videos.filter { it.id !in removed && (!it.short || !app.noShorts) }) }.filter { it.videos.isNotEmpty() }
+        val shown = mergeRecentHistory(days, lib.hist, q)
+            .map { d -> Day(d.title, d.videos.filter { it.id !in removed && (!it.short || !app.noShorts) }) }
+            .filter { it.videos.isNotEmpty() }
         if (shown.isEmpty()) { if (loading || !loaded) Skeleton(rows = true) else Empty(tr("Nothing here")) }
         else LazyColumn(Modifier.fillMaxSize()) {
             for ((di, d) in shown.withIndex()) {
@@ -577,6 +609,26 @@ private fun AccountHistory(app: AppState, fail: () -> Unit) {
         confirmButton = { TextButton(onClick = { app.store.clearHistory(); days = emptyList(); next = null; confirm = false }) { Text(tr("Clear")) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel")) } },
     )
+}
+
+/** The account's days with this device's recent watches that YouTube has not listed yet, on top.
+ *  They join the "Today" group when there is one, so a just-watched video does not vanish on reload. */
+private fun mergeRecentHistory(days: List<Day>, local: List<Meta>, q: String, limit: Int = 50): List<Day> {
+    if (local.isEmpty()) return days
+    val known = days.flatMapTo(HashSet()) { d -> d.videos.map { it.id } }
+    val recent = local.asSequence()
+        .filter { q.isBlank() || (it.title + " " + it.author).contains(q, ignoreCase = true) }
+        .filter { it.id !in known }
+        .take(limit)
+        .map { it.video() }
+        .toList()
+    if (recent.isEmpty()) return days
+    val first = days.firstOrNull()
+    return when {
+        first == null -> listOf(Day("", recent))
+        first.title == tr("Today") -> listOf(Day(first.title, recent + first.videos)) + days.drop(1)
+        else -> listOf(Day("", recent)) + days
+    }
 }
 
 @Composable

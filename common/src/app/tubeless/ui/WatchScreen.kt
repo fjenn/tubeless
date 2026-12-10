@@ -16,9 +16,13 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -261,6 +265,13 @@ private fun PlayerBox(
     val pb = app.playback
     val st by app.player.state.collectAsState()
     val touch = app.platform.touch
+    // with the system bars hidden the video reaches the screen's edges: swipes there are the system's
+    val hideBars = app.store.settings.value.hideBars
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusBars = androidx.compose.foundation.layout.WindowInsets.statusBars
+    val navBars = androidx.compose.foundation.layout.WindowInsets.navigationBars
+    val topEdge = if (hideBars) with(density) { maxOf(56.dp.toPx(), statusBars.getTop(this).toFloat()) } else 0f
+    val bottomEdge = if (hideBars) with(density) { maxOf(48.dp.toPx(), navBars.getBottom(this).toFloat()) } else 0f
     // Ambient mode: in the dark theme the video's colours glow around it, a fresh frame each second
     val showing = pb.error == null && !pb.loading && st.videoId == pb.video?.id
     val ambient = app.store.settings.state.collectAsState().value.ambient && MaterialTheme.colorScheme.background.luminance() < 0.3f
@@ -279,32 +290,35 @@ private fun PlayerBox(
         (sheet ?: Modifier.fillMaxWidth().aspectRatio(16f / 9f)).ambientGlow(if (sheet == null) glow else null).background(Color.Black)
             // touch screens: swipe the video down to keep it playing in the mini player and go back,
             // up to watch it full screen (#64)
-            .pointerInput(touch, sheet != null) {
+            .pointerInput(touch, sheet != null, topEdge, bottomEdge) {
                 if (!touch || sheet != null) return@pointerInput
                 var pulled = 0f
                 // how fast the finger was moving when it let go (pixels a second), for a flick
                 var speed = 0f
                 var last = 0L
-                detectVerticalDragGestures(
-                    onDragStart = { pulled = 0f; speed = 0f; last = 0L },
-                    onVerticalDrag = { change, dy ->
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    // the status bar and the navigation bar: their edge swipes must not also minimize or fill
+                    if (down.position.y < topEdge || down.position.y > size.height - bottomEdge) return@awaitEachGesture
+                    val start = awaitVerticalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() } ?: return@awaitEachGesture
+                    pulled = 0f; speed = 0f; last = 0L
+                    val ended = verticalDrag(start.id) { change ->
                         change.consume()
+                        val dy = change.position.y - change.previousPosition.y
                         val t = change.uptimeMillis
                         if (last != 0L && t > last) speed = 0.6f * speed + 0.4f * (dy * 1000f / (t - last))
                         last = t
                         pulled += dy
                         // the page follows the finger down (not up: up is full screen)
                         if (onPull != null && (pulled > 0f || dy < 0f)) onPull(if (pulled > 0f) dy else 0f)
-                    },
-                    onDragCancel = { onPullEnd?.invoke(0f) },
-                    onDragEnd = {
-                        when {
-                            pulled < -60.dp.toPx() -> { onPull?.invoke(-10_000f); app.setFull(true) }
-                            onPullEnd != null -> onPullEnd(speed)
-                            pulled > 80.dp.toPx() -> app.back()
-                        }
-                    },
-                )
+                    }
+                    if (!ended) onPullEnd?.invoke(0f)
+                    else when {
+                        pulled < -60.dp.toPx() -> { onPull?.invoke(-10_000f); app.setFull(true) }
+                        onPullEnd != null -> onPullEnd(speed)
+                        pulled > 80.dp.toPx() -> app.back()
+                    }
+                }
             },
     ) {
         val v = pb.video
