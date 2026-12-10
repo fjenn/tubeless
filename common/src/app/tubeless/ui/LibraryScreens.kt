@@ -606,7 +606,7 @@ private fun mergeRecentHistory(days: List<Day>, local: List<Meta>, q: String, li
     val first = days.firstOrNull()
     return when {
         first == null -> listOf(Day("", recent))
-        first.title == tr("Today") -> listOf(first.copy(videos = recent + first.videos)) + days.drop(1)
+        first.title == tr("Today") -> listOf(Day(first.title, recent + first.videos)) + days.drop(1)
         else -> listOf(Day("", recent)) + days
     }
 }
