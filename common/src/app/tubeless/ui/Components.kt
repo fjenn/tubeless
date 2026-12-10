@@ -7,7 +7,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -60,6 +61,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -768,12 +770,18 @@ fun Refreshable(
             modifier = Modifier.fillMaxSize(),
             state = pull,
             indicator = {
-                // clip at the inset line: idle, the indicator hides just above it (rather than showing
-                // permanently over the header); a pull brings it down out of the header
-                Box(Modifier.align(Alignment.TopCenter).padding(top = indicatorTop).clipToBounds()) {
+                // the spinner waits above the inset line and comes down out of it as the page is pulled:
+                // the History header stays clean, and the spinner keeps moving rather than sitting in it
+                Box(
+                    Modifier.fillMaxSize().drawWithContent {
+                        clipRect(top = indicatorTop.toPx()) { this@drawWithContent.drawContent() }
+                    },
+                    contentAlignment = Alignment.TopCenter,
+                ) {
                     androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                         state = pull,
                         isRefreshing = busy,
+                        modifier = Modifier.offset(y = indicatorTop),
                     )
                 }
             },

@@ -382,19 +382,22 @@ fun LibraryScreen(app: AppState) {
     val hist: List<Video> = accountHist?.let { mergeRecentHistory(it, lib.hist) } ?: lib.hist.map { it.video() }
     val list = rememberLazyListState()
     var headerHeight by remember { mutableStateOf(0) }
+    var historyHeaderHeight by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     Refreshable(
         app,
         refresh = if (app.feedSource.signedIn) loadAccount else null,
         atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 },
         toTop = { list.animateScrollToItem(0) },
-        // the spinner comes down from the History header, not over the account above it
-        indicatorTop = with(density) { headerHeight.toDp() },
+        // the spinner comes down from under the History header, not over the account above it
+        indicatorTop = with(density) { (headerHeight + historyHeaderHeight).toDp() },
     ) {
     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item { Box(Modifier.onSizeChanged { headerHeight = it.height }) { YouHeader(app) } }
         item {
-            YouShelfTitle(tr("History"), onAll = { app.go(Screen.History) })
+            Box(Modifier.onSizeChanged { historyHeaderHeight = it.height }) {
+                YouShelfTitle(tr("History"), onAll = { app.go(Screen.History) })
+            }
             if (hist.isEmpty()) Text(tr("Videos you watch show up here"), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
