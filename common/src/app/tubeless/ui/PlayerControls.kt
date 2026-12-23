@@ -15,7 +15,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.Size
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.togetherWith
@@ -80,8 +81,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -98,6 +103,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -116,6 +122,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -281,6 +289,12 @@ const val MAX_SPEED = 4f
 private fun perceived(b: Float) = b.coerceIn(0f, 1f).toDouble().pow(1 / 2.2).toFloat()
 private fun actual(p: Float) = p.coerceIn(0f, 1f).toDouble().pow(2.2).toFloat().coerceAtLeast(0.004f)
 
+/**
+ * The chapters list is open. Kept here, not inside the buttons that open it: those live in the controls overlay,
+ * which fades out after a few seconds and would take the list down with it.
+ */
+private var chaptersOpen by mutableStateOf(false)
+
 @Composable
 private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) {
     val touch = app.platform.touch
@@ -314,8 +328,9 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val settingsNow by rememberUpdatedState(settings)
 
-    LaunchedEffect(shown, poke, st.playing, dragging, settings) {
-        if (shown && st.playing && dragging == null && !settings) {
+    DisposableEffect(Unit) { onDispose { chaptersOpen = false } }
+    LaunchedEffect(shown, poke, st.playing, dragging, settings, chaptersOpen) {
+        if (shown && st.playing && dragging == null && !settings && !chaptersOpen) {
             delay(if (touch) 3000 else 2500)
             shown = false
         }
@@ -377,6 +392,17 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
     val prefs by app.store.settings.state.collectAsState()
     val dtap = !touch || prefs.doubleTapSeek
     val swipe = prefs.swipeGestures
+    // the screen's edges belong to the system: sideways from a side is Back, down from the top brings
+    // the status bar back. Those touches must not also scrub the video or leave full screen.
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val gestures = WindowInsets.systemGestures
+    val statusBars = WindowInsets.statusBars
+    val navBars = WindowInsets.navigationBars
+    val leftEdge = with(density) { maxOf(24.dp.toPx(), gestures.getLeft(this, layoutDirection).toFloat()) }
+    val rightEdge = with(density) { maxOf(24.dp.toPx(), gestures.getRight(this, layoutDirection).toFloat()) }
+    val topEdge = with(density) { maxOf(56.dp.toPx(), statusBars.getTop(this).toFloat()) }
+    val bottomEdge = with(density) { maxOf(48.dp.toPx(), navBars.getBottom(this).toFloat()) }
     // the mouse: on the outer box, so moving over the buttons counts too
     BoxWithConstraints(
         Modifier.fillMaxSize()
@@ -455,23 +481,12 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                 .let { if (tv) it.onKeyEvent { e -> e.type == KeyEventType.KeyDown && remote(e.key) }.focusRequester(videoFocus).focusable() else it }
                 // swiped sideways: the whole width is a minute and a half (less in a short video), a tick
                 // every five seconds; it jumps there when the finger lifts
-                .pointerInput(touch, st.durationMs > 0, app.playback.video?.live == true) {
+                .pointerInput(touch, st.durationMs > 0, app.playback.video?.live == true, leftEdge, rightEdge) {
                     if (!touch || app.playback.video?.live == true) return@pointerInput
                     var base = 0L; var travel = 0f; var lastTick = 0L
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            base = player.state.value.positionMs; travel = 0f; lastTick = base
-                            scrub = base to 0L
-                        },
-                        onDragEnd = {
-                            scrub?.let { (to, by) -> if (by != 0L) player.seekTo(to) }
-                            scrub = null
-                        },
-                        onDragCancel = { scrub = null },
-                    ) { c, dx ->
-                        c.consume()
+                    fun move(dx: Float) {
                         val dur = player.state.value.durationMs
-                        if (dur <= 0 || size.width <= 0) return@detectHorizontalDragGestures
+                        if (dur <= 0 || size.width <= 0) return
                         val span = minOf(90_000L, dur)
                         travel += dx
                         val raw = base + (travel / size.width * span).toLong()
@@ -484,6 +499,22 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                         if (marks.size > 1 && marks.indexOfLast { it.startMs <= prev } != marks.indexOfLast { it.startMs <= to }) {
                             lastTick = to; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                         } else if (abs(to - lastTick) >= 5_000L) { lastTick = to; haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick) }
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // from a side edge: the system's Back gesture, not a seek
+                        if (down.position.x < leftEdge || down.position.x > size.width - rightEdge) return@awaitEachGesture
+                        var over = 0f
+                        val start = awaitHorizontalTouchSlopOrCancellation(down.id) { c, o -> c.consume(); over = o } ?: return@awaitEachGesture
+                        base = player.state.value.positionMs; travel = 0f; lastTick = base
+                        scrub = base to 0L
+                        move(over)
+                        val ended = horizontalDrag(start.id) { c ->
+                            c.consume()
+                            move(c.position.x - c.previousPosition.x)
+                        }
+                        if (ended) scrub?.let { (to, by) -> if (by != 0L) player.seekTo(to) }
+                        scrub = null
                     }
                 }
                 .pointerInput(touch, st.durationMs, w, dtap) {
@@ -586,10 +617,13 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
                 // beside the comments on a tablet the same, on the outer thirds (the middle still
                 // swipes the video down into the mini player)
                 // full screen: swipe down in the middle to leave it (#64)
-                .pointerInput(touch, fullscreen, sideGestures, swipe) {
+                .pointerInput(touch, fullscreen, sideGestures, swipe, topEdge, bottomEdge) {
                     if (!touch || !(fullscreen || (swipe && sideGestures))) return@pointerInput
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // a swipe that starts at the very top or bottom is the system's: it brings the status and
+                        // navigation bars back; it must not also move the volume or brightness (or leave full screen)
+                        if (down.position.y < topEdge || down.position.y > size.height - bottomEdge) return@awaitEachGesture
                         val x = down.position.x
                         val middle = x in size.width / 3f..size.width * 2f / 3f
                         if (fullscreen && (middle || !swipe)) {
@@ -669,6 +703,7 @@ private fun Controls(app: AppState, fullscreen: Boolean, sideGestures: Boolean) 
             if (touch) TouchOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, ::seekBy, { poke++ }, { settings = true })
             else MouseOverlay(app, st, fullscreen, dragging, { dragging = it; poke++ }, { dragging = null }, settings, { settings = it; poke++ }, playFocus.takeIf { tv }) { inBar = it }
         }
+        if (chaptersOpen) ChaptersSheet(app) { chaptersOpen = false }
         SponsorPill(app, lifted = shown || st.ended || !st.playing)
         DubPill(app, st, shown = shown || !st.playing)
         JumpAheadPill(app, lifted = shown || st.ended || !st.playing)
@@ -876,7 +911,6 @@ private fun PlayButton(st: PlayerState, onClick: () -> Unit) {
 @Composable
 private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remaining: Boolean, onTime: () -> Unit) {
     val pos = dragging?.let { (it * st.durationMs).toLong() } ?: st.positionMs
-    var list by remember { mutableStateOf(false) }
     val chapter = app.playback.chapters.lastOrNull { it.startMs <= pos }
     val live = app.playback.video?.live == true
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -891,14 +925,13 @@ private fun TimePills(app: AppState, st: PlayerState, dragging: Float?, remainin
             }
         }
         if (chapter != null && chapter.title.isNotEmpty()) Row(
-            Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable { list = true }.padding(start = 12.dp, end = 8.dp),
+            Modifier.height(28.dp).clip(CircleShape).background(PILL).clickable { chaptersOpen = true }.padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(chapter.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
             Icon(Sym.ChevronRight.outline, null, tint = Color(0xB3FFFFFF), modifier = Modifier.size(16.dp))
         }
     }
-    if (list) ChaptersSheet(app) { list = false }
 }
 
 @Composable
@@ -1012,7 +1045,6 @@ private fun Volume(app: AppState, st: PlayerState) {
 @Composable
 private fun TimeText(app: AppState, st: PlayerState, dragging: Float?, toLive: () -> Unit = {}) {
     val pos = dragging?.let { (it * st.durationMs).toLong() } ?: st.positionMs
-    var list by remember { mutableStateOf(false) }
     val chapter = app.playback.chapters.lastOrNull { it.startMs <= pos }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (app.playback.video?.live == true) {
@@ -1029,10 +1061,9 @@ private fun TimeText(app: AppState, st: PlayerState, dragging: Float?, toLive: (
         )
         if (chapter != null && chapter.title.isNotEmpty()) Text(
             " • " + chapter.title + " ›", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(4.dp)).clickable { list = true },
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).clip(RoundedCornerShape(4.dp)).clickable { chaptersOpen = true },
         )
     }
-    if (list) ChaptersSheet(app) { list = false }
 }
 
 /** every chapter with its picture and time; the one playing is marked, a press jumps there */

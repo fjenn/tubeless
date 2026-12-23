@@ -158,5 +158,8 @@ object WatchTimeHooks {
             WatchTime.tick(v.id, st.positionMs / 1000.0, st.durationMs / 1000.0, st.playing)
         }
         Playback.onEnd += { _, v -> WatchTime.end(v.id) }
+        // closed half way: the session ends too, so watching the same video again starts a new one (it comes
+        // to the top of the account's history) instead of being taken for the old one still going
+        Playback.onClose += { _, v -> WatchTime.end(v.id) }
     }
 }

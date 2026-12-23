@@ -282,7 +282,7 @@ fun ShortsScreen(app: AppState) {
             if (st.videoId == v.id) WatchTime.tick(v.id, st.positionMs / 1000.0, st.durationMs / 1000.0, st.playing)
             // the swipe's cost as the user sees it: from the pager settling to the Short's first frame moving
             if (st.videoId == v.id && settledAt > 0 && st.playing && st.positionMs > 0) {
-                E2E.log("short_first_frame", "videoId" to v.id, "ms" to Sys.nowMs() - settledAt)
+                E2E.log("short_first_frame", "videoId" to v.id, "ms" to Sys.nowMs() - settledAt, "height" to st.nowHeight)
                 if (openedAt > 0) { E2E.log("shorts_open_first_frame", "videoId" to v.id, "ms" to Sys.nowMs() - openedAt); openedAt = 0 }
                 settledAt = 0
             }
