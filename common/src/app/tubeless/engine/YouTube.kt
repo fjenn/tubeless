@@ -148,7 +148,12 @@ object YouTube {
             var walled = true
             for (c in Clients.PLAYERS) {
                 try {
-                    return player(id, c)
+                    var s = player(id, c)
+                    var whole = whole(s)
+                    // a cut answer goes with the visitor identity: the first client is asked again as a new visitor
+                    while (!whole && c == Clients.PLAYERS.first() && InnerTube.reroll()) { s = player(id, c); whole = whole(s) }
+                    if (whole) return s
+                    throw YtError("YouTube gives only the start of this video", YtError.Kind.LOGIN)
                 } catch (e: YtError) {
                     tried(c.name, e)
                     if (first == null || first.kind == YtError.Kind.LOGIN) first = e
@@ -175,6 +180,16 @@ object YouTube {
             first = null
         }
         throw first ?: YtError("This video can't be played")
+    }
+
+    /**
+     * To some visitors YouTube hands links that answer 403 past about the first minute. A player that asks for more
+     * than that at once gets no sound, or nothing at all: so the sound's last byte is asked for first.
+     */
+    private suspend fun whole(s: Stream): Boolean {
+        val a = s.audio.firstOrNull { it.contentLength > 0 } ?: return true
+        val last = a.contentLength - 1
+        return try { Net.bytes(a.url, mapOf("Range" to "bytes=$last-$last")).first != 403 } catch (e: okio.IOException) { true }
     }
 
     /** the TV client's answer, its locked links opened by [Cipher] */
