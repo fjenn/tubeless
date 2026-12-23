@@ -200,6 +200,17 @@ private fun cases() {
         val o = watch(song)
         expect(o.client == "ANDROID_KIDS") { "played by ${o.client}" }
     }
+    case("every visitor cut short, on YouTube Kids too: the way after it plays the video") {
+        yt.says = { _, _, _ -> Says.OK }; cutForEveryone(); sabr()
+        val o = watch(song)
+        expect(o.client == "WEB_SABR") { "a cut-off video plays: $o" }
+    }
+    case("the usual client doesn't have the video and the next one's links are cut short: another way plays it, the visitor stays") {
+        yt.says = { c, _, _ -> if (c == "ANDROID_VR") Says.OK else Says.UNAVAILABLE }; sabr()
+        val o = watch(song)
+        expect(o.client == "WEB_SABR") { "a cut-off video plays: $o" }
+        expect(again == 0) { "$again new visitors asked for" }
+    }
     case("no way plays it: a message, not a silent picture, each time it is tried") {
         cutForEveryone()
         repeat(4) { failsAloud(song) }
