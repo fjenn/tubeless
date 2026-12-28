@@ -149,16 +149,11 @@ object YouTube {
             var visitor = InnerTube.visitor()
             for (c in Clients.PLAYERS) {
                 try {
-                    if (c != Clients.PLAYERS.first()) return checked(player(id, c))
-                    // a cut answer goes with the visitor identity: the first client is asked again as a new visitor
-                    while (true) {
-                        val s = player(id, c)
-                        if (whole(s)) return s
-                        if (!InnerTube.reroll(visitor)) throw cut()
-                        visitor = InnerTube.visitor()
-                    }
+                    return if (c == Clients.PLAYERS.first()) uncut(id, c) else checked(player(id, c))
                 } catch (e: YtError) {
                     tried(c.name, e)
+                    // the first client may have been given new ones already
+                    if (c == Clients.PLAYERS.first()) visitor = InnerTube.visitor()
                     if (first == null || first.kind == YtError.Kind.LOGIN) first = e
                     if (e.offline) throw e
                     if (e.kind != YtError.Kind.LOGIN) walled = false
@@ -184,6 +179,26 @@ object YouTube {
         }
         throw first ?: YtError("This video can't be played")
     }
+
+    /** [c]'s links for the whole video: a cut answer goes with the visitor identity, so [c] is asked again as a new visitor */
+    private suspend fun uncut(id: String, c: Client): Stream {
+        while (true) {
+            val visitor = InnerTube.visitor()
+            val s = player(id, c)
+            if (whole(s)) return s
+            if (InnerTube.reroll(visitor)) continue
+            // Apple's player plays YouTube's own HLS list, not these links: that one may still be whole
+            if (Playable.hlsOnly && s.hls != null && listWhole(s.hls)) return s
+            throw cut()
+        }
+    }
+
+    /** whether the HLS list [url] goes to the end: the last piece of its first quality isn't refused */
+    private suspend fun listWhole(url: String): Boolean = try {
+        val quality = Net.get(url).lineSequence().firstOrNull { it.startsWith("http") }
+        val last = quality?.let { q -> Net.get(q).lineSequence().lastOrNull { it.startsWith("http") } }
+        last != null && Net.bytes(last, mapOf("Range" to "bytes=0-0")).first in 200..299
+    } catch (e: okio.IOException) { false }
 
     /**
      * To some visitors YouTube hands links that answer 403 past about the first minute. A player that asks for more
@@ -252,8 +267,12 @@ object YouTube {
     suspend fun playerWith(id: String, c: Client): Stream = player(id, c)
 
     private suspend fun player(id: String, c: Client): Stream {
-        val d = InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), c)
-        return parse(id, d, c) { null }
+        suspend fun ask() = parse(id, InnerTube.call("player", mapOf("videoId" to id, "contentCheckOk" to true, "racyCheckOk" to true), c), c) { null }
+        val road = Road.family
+        return try { ask() } catch (e: YtError) {
+            // a bot check is for this address: the device's other one may be fine (Road)
+            if (e.kind == YtError.Kind.LOGIN && Road.leave(road)) ask() else throw e
+        }
     }
 
     /** a player answer as a Stream; [unlocked] gives a format's URL by its index when it came locked */

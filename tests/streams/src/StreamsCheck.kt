@@ -1,5 +1,6 @@
 package app.tubeless.streams
 
+import app.tubeless.engine.Road
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -321,6 +322,19 @@ private fun cases() {
     }
 
     // ---------------------------------------------------------------- made-up evenings
+    case("a link is fetched over the address it was made for") {
+        val v = "https://rr1---sn-ab.googlevideo.com/videoplayback?expire=1"
+        for ((url, family) in listOf(
+            "$v&ip=1.2.3.4&id=o-A" to 4, "$v&ip=2800%3Aa4%3Ac0e0%3A%3A1&id=o-A" to 6, "$v&ipbits=0&zip=1.2.3.4" to 0,
+            "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1/ip/1.2.3.4/file/index.m3u8" to 4,
+            "https://rr1---sn-ab.googlevideo.com/videoplayback/ip/2800:a4::1/file/seg.ts" to 6,
+            "https://example.com/feed.mp3?ip=1.2.3.4" to 0, "https://www.youtube.com/youtubei/v1/player" to Road.family,
+        )) expect(Road.of(url) == family) { "$url: ${Road.of(url)}, not $family" }
+        // through a proxy (as here) there is one address, the proxy's: nothing to change to
+        yt.says = { c, _, _ -> if (c == "VISIONOS") Says.SIGN_IN else Says.UNAVAILABLE }
+        open(song)
+        expect(Road.family == 0) { "it changed to IPv${Road.family}" }
+    }
     case("generated: 60 made-up evenings (seed $GENERATED_SEED)") { evenings() }
 }
 
